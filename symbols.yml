@@ -1,0 +1,17 @@
+# ETFs to trade. Comment a line out with # to skip it.
+symbols:
+  - QQQ    # Nasdaq 100
+  - SPY    # S&P 500
+  - IWM    # Russell 2000 small caps
+  - DIA    # Dow Jones
+  # - XLK  # Technology sector
+  # - XLF  # Financials sector
+
+# Dollar amount risked per trade. Shares = this / (entry minus stop).
+risk_per_trade_usd: 100
+
+# Skip setups where the target is closer than this multiple of the risk.
+min_reward_to_risk: 1.0
+
+# Hard cap on shares per order, as a safety net.
+max_shares: 500
