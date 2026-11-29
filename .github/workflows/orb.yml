@@ -6,9 +6,8 @@ on:
     - cron: '0 13 * * 1-5'
     # 9:00 AM New York in winter, 10:00 AM in summer
     - cron: '0 14 * * 1-5'
-  workflow_dispatch:   # lets you run it by hand from the Actions tab
+  workflow_dispatch:
 
-# Never let two runs overlap: a second run waits for the first to finish.
 concurrency:
   group: orb-bot
   cancel-in-progress: false
@@ -24,7 +23,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install alpaca-py pyyaml google-api-python-client google-auth
-      - run: python bot.py
+      - run: python strategies/ORB/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
