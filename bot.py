@@ -220,10 +220,11 @@ def main():
     for s in ranges:
         log(s, "no_setup", note="no valid setup by 11:00")
 
-    sleep_until(at(11, 30))
-    trading.cancel_orders()
-    trading.close_all_positions(cancel_orders=True)
-    print("Cleaned up, done.")
+    # Do not cancel account-wide orders or close account-wide positions here.
+    # Entry orders use DAY time-in-force, and bracket orders carry their own
+    # stop-loss/take-profit exits. Leave those protections intact; flattening
+    # positions should be an explicit, separately scoped action.
+    print("ORB scan finished; leaving orders and positions unchanged.")
     upload_log()
 
 
