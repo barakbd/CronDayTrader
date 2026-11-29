@@ -22,7 +22,7 @@ from alpaca.trading.requests import (
 NY = ZoneInfo("America/New_York")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-with open(os.path.join(HERE, "symbols.yml")) as f:
+with open(os.path.join(os.path.dirname(HERE), "..", "shared", "symbols.yml")) as f:
     CONFIG = yaml.safe_load(f)
 
 SYMBOLS = CONFIG["symbols"]
