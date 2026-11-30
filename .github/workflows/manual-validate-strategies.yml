@@ -1,0 +1,59 @@
+name: manual-validate-strategies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Check Python syntax
+        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/reconcile_trades.py shared/publish_account_snapshot.py shared/test_reconcile_trades.py
+      - name: Test trade reconciliation calculations (no broker calls)
+        run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
+      - name: Install YAML parser
+        run: pip install pyyaml
+      - name: Validate shared configuration
+        run: |
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+
+          config = yaml.safe_load(Path('shared/symbols.yml').read_text())
+          symbols = config.get('symbols', [])
+          assert symbols and len(symbols) == len(set(symbols)), 'symbols must be non-empty and unique'
+          assert float(config['risk_per_trade_usd']) > 0, 'risk_per_trade_usd must be positive'
+          assert int(config['max_shares']) > 0, 'max_shares must be positive'
+          assert float(config['min_reward_to_risk']) > 0, 'min_reward_to_risk must be positive'
+          assert float(config['vwap_deviation_pct']) > 0, 'vwap_deviation_pct must be positive'
+          print(f'Shared configuration OK: {", ".join(symbols)}')
+          PY
+      - name: Validate report CSV headers
+        run: |
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+
+          expected = ['strategy', 'timestamp_ny', 'date', 'symbol', 'event', 'side', 'qty', 'entry', 'stop', 'target', 'note']
+          trade_expected = ['strategy', 'trade_id', 'symbol', 'side', 'entry_time', 'entry_price', 'entry_qty', 'exit_qty', 'open_qty', 'exit_time', 'exit_avg_price', 'status', 'realized_pnl_gross']
+          position_expected = ['strategy', 'trade_id', 'symbol', 'side', 'qty', 'avg_entry_price', 'current_price', 'unrealized_pnl', 'as_of_utc']
+          account_expected = ['strategy', 'cash', 'equity', 'buying_power', 'portfolio_value', 'last_equity', 'daily_pnl', 'as_of_utc']
+          files = {
+              'orb_events.csv': expected, 'vwap_events.csv': expected,
+              'orb_trades.csv': trade_expected, 'vwap_trades.csv': trade_expected,
+              'orb_positions.csv': position_expected, 'vwap_positions.csv': position_expected,
+              'orb_account.csv': account_expected, 'vwap_account.csv': account_expected,
+          }
+          for name, columns in files.items():
+              with (Path('docs/data') / name).open(newline='', encoding='utf-8') as handle:
+                  header = next(csv.reader(handle), [])
+                  assert header == columns, f'{name}: unexpected CSV header: {header}'
+              print(f'{name}: CSV header OK')
+          PY
