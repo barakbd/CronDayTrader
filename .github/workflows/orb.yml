@@ -31,6 +31,11 @@ jobs:
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
+      - name: Reconcile ORB fills and open positions (read-only)
+        run: python shared/reconcile_trades.py --strategy ORB
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
 
   commit-reports:
     needs: run-strategy
