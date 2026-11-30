@@ -1,0 +1,17 @@
+name: Deploy dashboard only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy-pages:
+    uses: ./.github/workflows/reusable-deploy-pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
