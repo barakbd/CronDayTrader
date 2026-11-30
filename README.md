@@ -29,6 +29,10 @@ The workflow maps these secrets to the environment variables expected by the bot
 
 Never put API keys, secrets, account identifiers, or other private information in source files, commits, CSV reports, or the public dashboard.
 
+## Manual strategy validation
+
+The workflow `.github/workflows/validate-strategies.yml` is available under **Actions → Validate strategies → Run workflow**. It checks Python syntax, the shared symbols/risk configuration, and the report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+
 ## Running ORB
 
 The workflow is `.github/workflows/orb.yml`.
@@ -113,6 +117,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 .github/workflows/vwap.yml   VWAP strategy workflow
 .github/workflows/reusable-commit-reports.yml  Shared CSV commit workflow
 .github/workflows/reusable-deploy-pages.yml   Shared Pages deployment workflow
+.github/workflows/validate-strategies.yml     Manual safe validation workflow
 strategies/ORB/bot.py        ORB paper-trading strategy
 strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
 shared/symbols.yml           Shared symbols and risk configuration
