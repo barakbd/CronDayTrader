@@ -110,9 +110,9 @@ This repository is public, and a GitHub Pages site published from it is public t
 ## Project layout
 
 ```text
- .github/workflows/orb.yml    ORB strategy workflow
-.github/workflows/strategy-vwap.yml   VWAP strategy workflow
-.github/workflows/reusable-refresh-all-dashboard-data.yml Shared all-reports/account refresh and Pages deployment
+.github/workflows/strategy-orb.yml     ORB strategy workflow
+.github/workflows/strategy-vwap.yml    VWAP strategy workflow
+.github/workflows/reusable-refresh-all-dashboard-data.yml Shared all-reports/account refresh
 .github/workflows/update-pages-dashboard.yml   Shared Pages deployment implementation
 .github/workflows/validate-strategies.yml     Manual safe validation workflow
 .github/workflows/publish-dashboard.yml      Automatic/manual Pages deployment
