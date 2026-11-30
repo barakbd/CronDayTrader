@@ -18,6 +18,8 @@ jobs:
         run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/reconcile_trades.py shared/test_reconcile_trades.py
       - name: Test trade reconciliation calculations (no broker calls)
         run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
+      - name: Test trade reconciliation calculations (no broker calls)
+        run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
       - name: Install YAML parser
         run: pip install pyyaml
       - name: Validate shared configuration
@@ -43,7 +45,7 @@ jobs:
 
           expected = ['strategy', 'timestamp_ny', 'date', 'symbol', 'event', 'side', 'qty', 'entry', 'stop', 'target', 'note']
           trade_expected = ['strategy', 'trade_id', 'symbol', 'side', 'entry_time', 'entry_price', 'entry_qty', 'exit_qty', 'open_qty', 'exit_time', 'exit_avg_price', 'status', 'realized_pnl_gross']
-          position_expected = ['strategy', 'as_of_utc', 'symbol', 'side', 'qty', 'avg_entry_price', 'current_price', 'unrealized_pnl']
+          position_expected = ['strategy', 'trade_id', 'symbol', 'side', 'qty', 'avg_entry_price', 'current_price', 'unrealized_pnl', 'as_of_utc']
           files = {
               'orb_events.csv': expected, 'vwap_events.csv': expected,
               'orb_trades.csv': trade_expected, 'vwap_trades.csv': trade_expected,
