@@ -31,7 +31,7 @@ Never put API keys, secrets, account identifiers, or raw broker responses in sou
 
 ## Manual strategy validation
 
-The manual-only workflow `.github/workflows/validate-strategies.yml` is available under **Actions → validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
 
 ## Running ORB
 
@@ -114,7 +114,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 .github/workflows/strategy-vwap.yml    VWAP strategy workflow
 .github/workflows/reusable-refresh-all-dashboard-data.yml Shared all-reports/account refresh
 .github/workflows/update-pages-dashboard.yml   Shared Pages deployment implementation
-.github/workflows/validate-strategies.yml     Manual safe validation workflow
+.github/workflows/manual-validate-strategies.yml     Manual safe validation workflow
 .github/workflows/publish-dashboard.yml      Automatic/manual Pages deployment
 .github/workflows/manual-refresh-all-dashboard-data.yml Manual read-only full dashboard refresh
 strategies/ORB/bot.py        ORB paper-trading strategy
