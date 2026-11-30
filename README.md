@@ -111,7 +111,6 @@ This repository is public, and a GitHub Pages site published from it is public t
 ```text
  .github/workflows/orb.yml    ORB strategy workflow
 .github/workflows/vwap.yml   VWAP strategy workflow
-.github/workflows/reusable-commit-reports.yml  Shared CSV commit workflow
 .github/workflows/reusable-deploy-pages.yml   Shared Pages deployment workflow
 .github/workflows/validate-strategies.yml     Manual safe validation workflow
 .github/workflows/deploy-dashboard.yml       Manual dashboard-only deployment
