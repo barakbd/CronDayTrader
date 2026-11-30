@@ -18,8 +18,6 @@ jobs:
         run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/reconcile_trades.py shared/test_reconcile_trades.py
       - name: Test trade reconciliation calculations (no broker calls)
         run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
-      - name: Test trade reconciliation calculations (no broker calls)
-        run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
       - name: Install YAML parser
         run: pip install pyyaml
       - name: Validate shared configuration
