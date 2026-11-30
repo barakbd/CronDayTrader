@@ -1,7 +1,8 @@
 """Read-only Alpaca reconciliation for strategy trade and position reports.
 
-This module never submits, replaces, or cancels orders. It reads filled bracket
-orders and current positions, then writes public, non-sensitive CSV summaries.
+Orders are tagged with strategy-specific client_order_id prefixes. This keeps
+the two strategies separate even if their API keys access the same paper account.
+This module never submits, replaces, or cancels orders.
 """
 import argparse
 import csv
@@ -10,24 +11,14 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "docs" / "data"
-TRADE_FIELDS = [
-    "strategy", "trade_id", "symbol", "side", "entry_time", "entry_price",
-    "entry_qty", "exit_qty", "open_qty", "exit_time", "exit_avg_price",
-    "status", "realized_pnl_gross",
-]
-POSITION_FIELDS = [
-    "strategy", "as_of_utc", "symbol", "side", "qty", "avg_entry_price",
-    "current_price", "unrealized_pnl",
-]
+TRADE_FIELDS = ["strategy", "trade_id", "symbol", "side", "entry_time", "entry_price", "entry_qty", "exit_qty", "open_qty", "exit_time", "exit_avg_price", "status", "realized_pnl_gross"]
+POSITION_FIELDS = ["strategy", "trade_id", "symbol", "side", "qty", "avg_entry_price", "current_price", "unrealized_pnl", "as_of_utc"]
 
 
 def value(obj, name, default=None):
-    if isinstance(obj, dict):
-        return obj.get(name, default)
-    return getattr(obj, name, default)
+    return obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
 
 
 def number(raw, default=0.0):
@@ -38,80 +29,75 @@ def number(raw, default=0.0):
 
 
 def order_trade_row(strategy, order):
-    """Convert one filled bracket parent and its filled exit legs to a ledger row."""
-    order_class = value(order, "order_class")
-    if str(order_class).lower().split(".")[-1] != "bracket":
+    client_id = str(value(order, "client_order_id", "") or "")
+    if not client_id.startswith(strategy + "-"):
         return None
-
+    if str(value(order, "order_class", "")).lower().split(".")[-1] != "bracket":
+        return None
     entry_qty = number(value(order, "filled_qty"))
     entry_price = number(value(order, "filled_avg_price"))
     if entry_qty <= 0 or entry_price <= 0:
         return None
-
-    side_raw = value(order, "side", "")
-    side = str(side_raw).lower().split(".")[-1]
+    side = str(value(order, "side", "")).lower().split(".")[-1]
     if side not in ("buy", "sell"):
         return None
 
-    legs = value(order, "legs", None) or []
-    exit_qty = 0.0
+    raw_exit_qty = 0.0
     exit_notional = 0.0
     exit_times = []
-    for leg in legs:
+    for leg in value(order, "legs", None) or []:
         filled = number(value(leg, "filled_qty"))
         avg = number(value(leg, "filled_avg_price"))
         leg_side = str(value(leg, "side", "")).lower().split(".")[-1]
         if filled > 0 and avg > 0 and leg_side != side:
-            exit_qty += filled
+            raw_exit_qty += filled
             exit_notional += filled * avg
-            filled_at = value(leg, "filled_at")
-            if filled_at:
-                exit_times.append(str(filled_at))
+            if value(leg, "filled_at"):
+                exit_times.append(str(value(leg, "filled_at")))
 
-    exit_qty = min(exit_qty, entry_qty)
+    exit_qty = min(raw_exit_qty, entry_qty)
     open_qty = max(0.0, entry_qty - exit_qty)
-    exit_avg = exit_notional / (exit_qty if exit_qty else 1)
-    if side == "buy":
-        realized = (exit_avg - entry_price) * exit_qty
-    else:
-        realized = (entry_price - exit_avg) * exit_qty
-
-    if open_qty <= 0:
-        status = "closed"
-    elif exit_qty > 0:
-        status = "partially_closed"
-    else:
-        status = "open"
-
-    raw_id = str(value(order, "id", "") or value(order, "client_order_id", ""))
+    exit_avg = exit_notional / raw_exit_qty if raw_exit_qty else 0.0
+    realized = ((exit_avg - entry_price) if side == "buy" else (entry_price - exit_avg)) * exit_qty
+    status = "closed" if open_qty <= 0 else ("partially_closed" if exit_qty > 0 else "open")
+    raw_id = str(value(order, "id", "") or client_id)
     trade_id = hashlib.sha256((strategy + raw_id).encode()).hexdigest()[:16]
     created = value(order, "filled_at") or value(order, "submitted_at") or ""
     return {
-        "strategy": strategy,
-        "trade_id": trade_id,
-        "symbol": value(order, "symbol", ""),
-        "side": side,
-        "entry_time": str(created),
-        "entry_price": f"{entry_price:.4f}",
-        "entry_qty": f"{entry_qty:g}",
-        "exit_qty": f"{exit_qty:g}",
-        "open_qty": f"{open_qty:g}",
+        "strategy": strategy, "trade_id": trade_id, "symbol": value(order, "symbol", ""),
+        "side": side, "entry_time": str(created), "entry_price": f"{entry_price:.4f}",
+        "entry_qty": f"{entry_qty:g}", "exit_qty": f"{exit_qty:g}", "open_qty": f"{open_qty:g}",
         "exit_time": max(exit_times) if exit_times else "",
-        "exit_avg_price": f"{exit_avg:.4f}" if exit_qty else "",
-        "status": status,
+        "exit_avg_price": f"{exit_avg:.4f}" if exit_qty else "", "status": status,
         "realized_pnl_gross": f"{realized:.2f}" if exit_qty else "0.00",
     }
 
 
 def build_trade_rows(strategy, orders):
-    rows = []
-    for order in orders:
-        row = order_trade_row(strategy, order)
-        if row:
-            rows.append(row)
-        # Nested responses normally include legs on the parent. Ignore standalone
-        # child orders so an exit is never mistaken for a new entry.
+    rows = [row for order in orders if (row := order_trade_row(strategy, order))]
     return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"]))
+
+
+def build_position_rows(strategy, trades, latest_trades, as_of):
+    rows = []
+    for trade in trades:
+        qty = number(trade["open_qty"])
+        if qty <= 0:
+            continue
+        latest = latest_trades.get(trade["symbol"])
+        price = number(value(latest, "price")) if latest else 0.0
+        if price > 0:
+            entry = number(trade["entry_price"])
+            pnl = ((price - entry) if trade["side"] == "buy" else (entry - price)) * qty
+            current_price, unrealized = f"{price:.4f}", f"{pnl:.2f}"
+        else:
+            current_price, unrealized = "", ""
+        rows.append({
+            "strategy": strategy, "trade_id": trade["trade_id"], "symbol": trade["symbol"],
+            "side": trade["side"], "qty": f"{qty:g}", "avg_entry_price": trade["entry_price"],
+            "current_price": current_price, "unrealized_pnl": unrealized, "as_of_utc": as_of,
+        })
+    return rows
 
 
 def write_csv(path, fields, rows):
@@ -123,47 +109,33 @@ def write_csv(path, fields, rows):
 
 
 def reconcile(strategy):
-    # Imports are local so pure ledger logic can be unit-tested without credentials.
+    # Local imports keep pure ledger functions testable without credentials.
+    from alpaca.data.historical import StockHistoricalDataClient
+    from alpaca.data.requests import StockLatestTradeRequest
     from alpaca.trading.client import TradingClient
     from alpaca.trading.enums import QueryOrderStatus
     from alpaca.trading.requests import GetOrdersRequest
 
-    key = os.environ["ALPACA_KEY"]
-    secret = os.environ["ALPACA_SECRET"]
-    client = TradingClient(key, secret, paper=True)
-
-    orders = client.get_orders(
-        GetOrdersRequest(status=QueryOrderStatus.ALL, limit=500, nested=True)
-    )
+    key, secret = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
+    trading = TradingClient(key, secret, paper=True)
+    market_data = StockHistoricalDataClient(key, secret)
+    orders = trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=500, nested=True))
     trades = build_trade_rows(strategy, orders)
-
-    positions = []
+    symbols = sorted({r["symbol"] for r in trades if number(r["open_qty"]) > 0})
+    latest = market_data.get_stock_latest_trade(
+        StockLatestTradeRequest(symbol_or_symbols=symbols, feed="iex")
+    ) if symbols else {}
     as_of = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    for position in client.get_all_positions():
-        qty = number(value(position, "qty"))
-        if qty == 0:
-            continue
-        positions.append({
-            "strategy": strategy,
-            "as_of_utc": as_of,
-            "symbol": value(position, "symbol", ""),
-            "side": str(value(position, "side", "")).lower().split(".")[-1],
-            "qty": f"{qty:g}",
-            "avg_entry_price": f"{number(value(position, 'avg_entry_price')):.4f}",
-            "current_price": f"{number(value(position, 'current_price')):.4f}",
-            "unrealized_pnl": f"{number(value(position, 'unrealized_pl')):.2f}",
-        })
-
+    positions = build_position_rows(strategy, trades, latest, as_of)
     write_csv(DATA_DIR / f"{strategy.lower()}_trades.csv", TRADE_FIELDS, trades)
     write_csv(DATA_DIR / f"{strategy.lower()}_positions.csv", POSITION_FIELDS, positions)
-    print(f"{strategy}: wrote {len(trades)} trade rows and {len(positions)} open positions")
+    print(f"{strategy}: wrote {len(trades)} trade rows and {len(positions)} open trade marks")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Read-only paper-trade reconciliation")
     parser.add_argument("--strategy", choices=("ORB", "VWAP"), required=True)
-    args = parser.parse_args()
-    reconcile(args.strategy)
+    reconcile(parser.parse_args().strategy)
 
 
 if __name__ == "__main__":
