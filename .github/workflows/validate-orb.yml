@@ -1,16 +1,20 @@
-name: ORB safe validation
+name: ORB and VWAP safe validation
 
 on:
   push:
     branches: [main]
     paths:
       - 'strategies/ORB/**'
+      - 'strategies/VWAP/**'
       - 'shared/symbols.yml'
+      - 'docs/data/*.csv'
       - '.github/workflows/validate-orb.yml'
   pull_request:
     paths:
       - 'strategies/ORB/**'
+      - 'strategies/VWAP/**'
       - 'shared/symbols.yml'
+      - 'docs/data/*.csv'
       - '.github/workflows/validate-orb.yml'
 
 permissions:
@@ -25,7 +29,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check Python syntax
-        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py
+        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py
+      - name: Test VWAP signal and bracket logic (no broker calls)
+        working-directory: strategies/VWAP
+        run: python -m unittest -v test_signals.py
       - name: Install configuration dependency
         run: pip install pyyaml
       - name: Validate shared symbols configuration
@@ -38,29 +45,21 @@ jobs:
           assert set(config['symbols']) == {'QQQ', 'SPY', 'IWM', 'DIA'}
           assert float(config['risk_per_trade_usd']) > 0
           assert int(config['max_shares']) > 0
+          assert float(config['min_reward_to_risk']) > 0
+          assert float(config['vwap_deviation_pct']) > 0
           print('Shared symbols configuration: OK')
           PY
-      - name: Test CSV writer without trading
+      - name: Validate report CSV schemas
         run: |
           python - <<'PY'
-          import ast, csv, tempfile
+          import csv
           from pathlib import Path
-          source = Path('strategies/ORB/bot.py').read_text() + Path('strategies/VWAP/bot.py').read_text()
-          tree = ast.parse(source)
-          imports_csv = any(
-              isinstance(node, ast.Import) and any(alias.name == 'csv' for alias in node.names)
-              for node in ast.walk(tree)
-          )
-          assert imports_csv, 'bot.py must import csv'
-          assert 'csv.DictWriter' in source, 'expected CSV DictWriter usage'
-          fields = ['strategy', 'timestamp_ny', 'date', 'symbol', 'event', 'side', 'qty', 'entry', 'stop', 'target', 'note']
-          with tempfile.TemporaryDirectory() as directory:
-              path = Path(directory) / 'events.csv'
-              with path.open('a', newline='', encoding='utf-8') as handle:
-                  writer = csv.DictWriter(handle, fieldnames=fields)
-                  writer.writeheader()
-                  writer.writerow({key: 'test' for key in fields})
-              rows = list(csv.DictReader(path.open(newline='', encoding='utf-8')))
-              assert len(rows) == 1 and rows[0]['symbol'] == 'test'
-          print('CSV writer smoke test: OK (temporary file only)')
+          expected = ['strategy','timestamp_ny','date','symbol','event','side','qty','entry','stop','target','note']
+          for name in ('orb_events.csv', 'vwap_events.csv'):
+              with Path('docs/data', name).open(newline='', encoding='utf-8') as handle:
+                  reader = csv.DictReader(handle)
+                  assert reader.fieldnames == expected, f'{name}: unexpected columns'
+                  rows = list(reader)
+                  assert all(row['symbol'] in {'QQQ','SPY','IWM','DIA'} for row in rows)
+              print(f'{name}: schema OK ({len(rows)} rows)')
           PY
