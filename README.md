@@ -52,7 +52,8 @@ Each strategy has four CSV reports under `docs/data/`:
 
 - `orb_events.csv` / `vwap_events.csv`: strategy signals and order-submission events. An `order_placed` row is not evidence of a fill.
 - `orb_trades.csv` / `vwap_trades.csv`: one row per strategy-tagged bracket order with an entry fill, including actual entry fill, exit fill totals, open quantity, status, and gross realized P/L. Partial exits are included as partial closures.
-- `orb_positions.csv` / `vwap_positions.csv`: remaining quantities for open strategy-tagged trades, marked to the latest IEX trade price.\n- `orb_account.csv` / `vwap_account.csv`: public numeric snapshots of cash, equity, buying power, portfolio value, prior equity, daily P/L, and snapshot time. No account ID or credentials are written.
+- `orb_positions.csv` / `vwap_positions.csv`: remaining quantities for open strategy-tagged trades, marked to the latest IEX trade price.
+- `orb_account.csv` / `vwap_account.csv`: public numeric snapshots of cash, equity, buying power, portfolio value, prior equity, daily P/L, and snapshot time. No account ID or credentials are written.
 
 New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports are refreshed by a read-only Alpaca reconciliation step after each strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
@@ -113,17 +114,21 @@ This repository is public, and a GitHub Pages site published from it is public t
 .github/workflows/vwap.yml   VWAP strategy workflow
 .github/workflows/reusable-deploy-pages.yml   Shared Pages deployment workflow
 .github/workflows/validate-strategies.yml     Manual safe validation workflow
-.github/workflows/publish-dashboard.yml      Automatic/manual Pages deployment\n.github/workflows/refresh-account-snapshots.yml Manual read-only account refresh
+.github/workflows/publish-dashboard.yml      Automatic/manual Pages deployment
+.github/workflows/refresh-account-snapshots.yml Manual read-only account refresh
 strategies/ORB/bot.py        ORB paper-trading strategy
 strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
 shared/symbols.yml           Shared symbols and risk configuration
 docs/index.html               Dashboard
-shared/reconcile_trades.py    Read-only broker fill/position reconciliation\nshared/publish_account_snapshot.py Read-only public account balance snapshot
+shared/reconcile_trades.py    Read-only broker fill/position reconciliation
+shared/publish_account_snapshot.py Read-only public account balance snapshot
 shared/test_reconcile_trades.py Reconciliation unit tests
 docs/data/orb_events.csv      ORB strategy events
 docs/data/vwap_events.csv     VWAP strategy events
 docs/data/orb_trades.csv      ORB filled-trade ledger
 docs/data/vwap_trades.csv     VWAP filled-trade ledger
 docs/data/orb_positions.csv   ORB open positions
-docs/data/vwap_positions.csv  VWAP open positions\ndocs/data/orb_account.csv     ORB public account snapshot\ndocs/data/vwap_account.csv    VWAP public account snapshot
+docs/data/vwap_positions.csv  VWAP open positions
+docs/data/orb_account.csv     ORB public account snapshot
+docs/data/vwap_account.csv    VWAP public account snapshot
 ```
