@@ -1,0 +1,62 @@
+name: Reusable - refresh all dashboard data
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  refresh-dashboard-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Alpaca SDK
+        run: pip install alpaca-py
+      - name: Reconcile ORB fills and open positions (read-only)
+        run: python shared/reconcile_trades.py --strategy ORB
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
+      - name: Reconcile VWAP fills and open positions (read-only)
+        run: python shared/reconcile_trades.py --strategy VWAP
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
+      - name: Snapshot ORB paper-account balances (read-only)
+        run: python shared/publish_account_snapshot.py --strategy ORB
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
+      - name: Snapshot VWAP paper-account balances (read-only)
+        run: python shared/publish_account_snapshot.py --strategy VWAP
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
+      - name: Commit all dashboard reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/*.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh all dashboard reports"
+            git push origin main
+          else
+            echo "Dashboard reports unchanged."
+          fi
+
+  deploy-pages:
+    needs: refresh-dashboard-data
+    uses: ./.github/workflows/reusable-deploy-pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
