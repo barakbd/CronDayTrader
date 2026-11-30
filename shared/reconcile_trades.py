@@ -29,6 +29,10 @@ def number(raw, default=0.0):
 
 
 def order_trade_row(strategy, order):
+    # Nested order queries may include child legs as separate records; only
+    # reconcile top-level bracket parents to avoid counting exits as entries.
+    if value(order, "parent_order_id"):
+        return None
     client_id = str(value(order, "client_order_id", "") or "")
     if not client_id.startswith(strategy + "-"):
         return None
