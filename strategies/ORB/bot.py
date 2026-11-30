@@ -1,15 +1,10 @@
-import json
 import os
 import sys
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import io
 import yaml
-from google.oauth2.service_account import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload
 from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest
 from alpaca.data.timeframe import TimeFrame
@@ -66,48 +61,26 @@ def get_bars(symbol, start, end):
     return df
 
 
-LOG_NAME = "orb_results.csv"
-LOG_HEADER = "date,symbol,event,side,qty,entry,stop,target,note\n"
-log_rows = []
+LOG_PATH = os.path.join(HERE, "..", "..", "..", "docs", "data", "orb_events.csv")
+LOG_FIELDS = ["strategy", "timestamp_ny", "date", "symbol", "event", "side", "qty", "entry", "stop", "target", "note"]
 
 
 def log(symbol, event, side="", qty="", entry="", stop="", target="", note=""):
-    day = now_ny().strftime("%Y-%m-%d")
-    log_rows.append(f"{day},{symbol},{event},{side},{qty},{entry},{stop},{target},{note}\n")
-
-
-def upload_log():
-    """Append today's rows to one running CSV in the shared Drive folder."""
-    creds_json = os.environ.get("GDRIVE_CREDENTIALS")
-    folder_id = os.environ.get("GDRIVE_FOLDER_ID")
-    if not creds_json or not folder_id or not log_rows:
-        print("Drive logging skipped (no credentials or nothing to log).")
-        return
-    try:
-        creds = Credentials.from_service_account_info(
-            json.loads(creds_json),
-            scopes=["https://www.googleapis.com/auth/drive"],
-        )
-        drive = build("drive", "v3", credentials=creds)
-        found = drive.files().list(
-            q=f"name='{LOG_NAME}' and '{folder_id}' in parents and trashed=false",
-            fields="files(id)",
-        ).execute().get("files", [])
-        old = ""
-        if found:
-            old = drive.files().get_media(fileId=found[0]["id"]).execute().decode()
-        text = (old or LOG_HEADER) + "".join(log_rows)
-        media = MediaIoBaseUpload(io.BytesIO(text.encode()), mimetype="text/csv")
-        if found:
-            drive.files().update(fileId=found[0]["id"], media_body=media).execute()
-        else:
-            drive.files().create(
-                body={"name": LOG_NAME, "parents": [folder_id]}, media_body=media
-            ).execute()
-        print("Results uploaded to Drive.")
-    except Exception as e:
-        print(f"Drive upload failed: {e}")
-
+    """Append a strategy-tagged event to the public GitHub Pages CSV."""
+    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+    timestamp = now_ny().isoformat(timespec="seconds")
+    row = {
+        "strategy": "ORB", "timestamp_ny": timestamp,
+        "date": now_ny().strftime("%Y-%m-%d"), "symbol": symbol,
+        "event": event, "side": side, "qty": qty, "entry": entry,
+        "stop": stop, "target": target, "note": note,
+    }
+    needs_header = not os.path.exists(LOG_PATH) or os.path.getsize(LOG_PATH) == 0
+    with open(LOG_PATH, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=LOG_FIELDS)
+        if needs_header:
+            writer.writeheader()
+        writer.writerow(row)
 
 def traded_symbols_today():
     orders = trading.get_orders(
@@ -225,7 +198,7 @@ def main():
     # stop-loss/take-profit exits. Leave those protections intact; flattening
     # positions should be an explicit, separately scoped action.
     print("ORB scan finished; leaving orders and positions unchanged.")
-    upload_log()
+    print(f"ORB events recorded in {LOG_PATH}")
 
 
 if __name__ == "__main__":
