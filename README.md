@@ -14,7 +14,7 @@ The ORB bot builds its opening range from 9:30–9:45 a.m. New York time, then s
 
 ## Required GitHub Actions secrets
 
-Add these repository secrets under **Settings → Secrets and variables → Actions**:
+Add these secrets to the **`dev` GitHub Actions environment** under **Settings → Environments → dev**:
 
 | Secret | Purpose |
 | --- | --- |
@@ -23,7 +23,7 @@ Add these repository secrets under **Settings → Secrets and variables → Acti
 | `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
 | `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
 
-The workflow maps these secrets to the environment variables expected by the bot.
+The strategy and reusable data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh.
 
 **Google Drive is not used.** No Google Drive credentials or folder ID are required.
 
@@ -31,14 +31,14 @@ Never put API keys, secrets, account identifiers, or raw broker responses in sou
 
 ## Manual strategy validation
 
-The manual-only workflow `.github/workflows/validate-strategies.yml` is available under **Actions → Validate strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+The manual-only workflow `.github/workflows/validate-strategies.yml` is available under **Actions → validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
 
 ## Running ORB
 
-The workflow is `.github/workflows/orb.yml`.
+The workflow is `.github/workflows/strategy-orb.yml`.
 
 - It has one weekday scheduled run at 14:00 UTC (9:00 a.m. New York time in winter; 10:00 a.m. during daylight-saving time).
-- You can also start it manually from **Actions → strategy - ORB → Run workflow**.
+- You can also start it manually from **Actions → strategy-orb → Run workflow**.
 
 A manual run executes the paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
@@ -64,17 +64,17 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. To refresh all dashboard data without running either trading strategy, open **Actions → Refresh all dashboard data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts, commits the reports, and deploys Pages; it never submits orders. The ORB and VWAP workflows call the same shared refresh automatically after their strategy jobs. Use **Actions → Publish dashboard → Run workflow** only to redeploy the existing `docs/` files without contacting Alpaca.
+4. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-all-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts, commits the reports, and deploys Pages; it never submits orders. The ORB and VWAP workflows call the same shared refresh automatically after their strategy jobs. Use **Actions → publish-dashboard → Run workflow** only to redeploy the existing `docs/` files without contacting Alpaca.
 
 After the first successful deployment, the dashboard should be available at:
 
 **https://barakbd.github.io/CronDayTrader/**
 
-If the Pages URL does not load, check the latest **strategy - ORB** run in the Actions tab for a failure message.
+If the Pages URL does not load, check the latest **strategy-orb** run in the Actions tab for a failure message.
 
 ## Dashboard and report data
 
-The dashboard displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Both account snapshots refresh after every strategy workflow run, or on demand through the manual-only **Refresh all dashboard data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy event counts may include synthetic demo rows; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
+The dashboard displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Both account snapshots refresh after every strategy workflow run, or on demand through the manual-only **manual-refresh-all-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy event counts may include synthetic demo rows; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
 
 ## Dashboard layout preview
 
@@ -111,12 +111,12 @@ This repository is public, and a GitHub Pages site published from it is public t
 
 ```text
  .github/workflows/orb.yml    ORB strategy workflow
-.github/workflows/vwap.yml   VWAP strategy workflow
-.github/workflows/reusable-refresh-dashboard.yml Shared all-reports/account refresh and Pages deployment
-.github/workflows/reusable-deploy-pages.yml   Shared Pages deployment implementation
+.github/workflows/strategy-vwap.yml   VWAP strategy workflow
+.github/workflows/reusable-refresh-all-dashboard-data.yml Shared all-reports/account refresh and Pages deployment
+.github/workflows/update-pages-dashboard.yml   Shared Pages deployment implementation
 .github/workflows/validate-strategies.yml     Manual safe validation workflow
 .github/workflows/publish-dashboard.yml      Automatic/manual Pages deployment
-.github/workflows/refresh-account-snapshots.yml Manual read-only full dashboard refresh
+.github/workflows/manual-refresh-all-dashboard-data.yml Manual read-only full dashboard refresh
 strategies/ORB/bot.py        ORB paper-trading strategy
 strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
 shared/symbols.yml           Shared symbols and risk configuration
