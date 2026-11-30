@@ -1,0 +1,47 @@
+name: VWAP mean-reversion strategy
+
+on:
+  schedule:
+    # 10:00 a.m. New York in winter; 11:00 a.m. during daylight time.
+    - cron: '0 15 * * 1-5'
+  workflow_dispatch:
+
+concurrency:
+  group: vwap-strategy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  run-strategy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install alpaca-py pyyaml
+      - name: Run VWAP paper strategy
+        run: python strategies/VWAP/bot.py
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
+
+  commit-reports:
+    needs: run-strategy
+    uses: ./.github/workflows/reusable-commit-reports.yml
+    permissions:
+      contents: write
+
+  deploy-pages:
+    needs: commit-reports
+    uses: ./.github/workflows/reusable-deploy-pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
