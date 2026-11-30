@@ -61,7 +61,7 @@ def get_bars(symbol, start, end):
     return df
 
 
-LOG_PATH = os.path.join(HERE, "..", "..", "..", "docs", "data", "orb_events.csv")
+LOG_PATH = os.path.join(HERE, "..", "..", "docs", "data", "orb_events.csv")
 LOG_FIELDS = ["strategy", "timestamp_ny", "date", "symbol", "event", "side", "qty", "entry", "stop", "target", "note"]
 
 
