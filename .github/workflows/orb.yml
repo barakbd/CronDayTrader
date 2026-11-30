@@ -2,9 +2,8 @@ name: ORB bot and GitHub Pages
 
 on:
   schedule:
-    # 8:00 AM New York in winter, 9:00 AM in summer
-    - cron: '0 13 * * 1-5'
-    # 9:00 AM New York in winter, 10:00 AM in summer
+    # 9:00 AM New York in winter, 10:00 AM in summer.
+    # A single trigger avoids duplicate scans during daylight-saving time.
     - cron: '0 14 * * 1-5'
   workflow_dispatch:
 
