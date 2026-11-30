@@ -33,32 +33,24 @@ jobs:
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
-      - name: Reconcile ORB fills and open positions (read-only)
-        run: python shared/reconcile_trades.py --strategy ORB
-        env:
-          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
-          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
-      - name: Snapshot ORB paper-account balances (read-only)
-        run: python shared/publish_account_snapshot.py --strategy ORB
-        env:
-          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
-          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
-      - name: Commit updated ORB reports
+      - name: Commit ORB strategy events
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/orb_events.csv docs/data/orb_trades.csv docs/data/orb_positions.csv docs/data/orb_account.csv
+          git add docs/data/orb_events.csv
           if ! git diff --cached --quiet; then
-            git commit -m "Update ORB paper-trading reports"
+            git commit -m "Update ORB strategy events"
             git push origin main
           else
-            echo "No ORB report changes."
+            echo "No ORB event changes."
           fi
 
-  deploy-pages:
+  refresh-dashboard:
+    if: ${{ always() }}
     needs: run-strategy
-    uses: ./.github/workflows/reusable-deploy-pages.yml
+    uses: ./.github/workflows/reusable-refresh-dashboard.yml
+    secrets: inherit
     permissions:
-      contents: read
+      contents: write
       pages: write
       id-token: write
