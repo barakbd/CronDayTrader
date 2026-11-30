@@ -29,7 +29,7 @@ a{color:var(--accent)}.notice{border-left:3px solid var(--accent);padding:10px 1
 </div>
 <section><h2>Activity by symbol</h2><div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Events</th><th>Orders submitted</th><th>Skipped</th><th>No setup</th></tr></thead><tbody id="symbols"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
 <section><h2>Recent strategy events</h2><div class="table-wrap"><table><thead><tr><th>Timestamp (New York)</th><th>Strategy</th><th>Symbol</th><th>Event</th><th>Side</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Note</th></tr></thead><tbody id="history"><tr><td colspan="10" class="muted">Loading…</td></tr></tbody></table></div></section>
-<p class="status">Data source: <a href="./data/orb_events.csv">orb_events.csv</a> · Updated whenever the scheduled or manually triggered workflow publishes successfully.</p>
+<p class="status">Data sources: <a href="./data/orb_events.csv">orb_events.csv</a> · <a href="./data/vwap_events.csv">vwap_events.csv</a>. Updated whenever a strategy workflow publishes successfully.</p>
 </main>
 <script>
 function parseCSV(text){
@@ -47,9 +47,12 @@ function parseCSV(text){
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function load(){
  try{
-  const response=await fetch("./data/orb_events.csv",{cache:"no-store"});
-  if(!response.ok)throw new Error("Could not load report data ("+response.status+")");
-  const rows=parseCSV(await response.text()).sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
+  const sources=["./data/orb_events.csv","./data/vwap_events.csv"];
+  const responses=await Promise.all(sources.map(url=>fetch(url,{cache:"no-store"})));
+  const failed=responses.find(r=>!r.ok);
+  if(failed)throw new Error("Could not load report data ("+failed.status+")");
+  const batches=await Promise.all(responses.map(r=>r.text()));
+  const rows=batches.flatMap(parseCSV).sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
   const count=e=>rows.filter(r=>r.event===e).length;
   document.getElementById("events").textContent=rows.length;
   document.getElementById("orders").textContent=count("order_placed");
