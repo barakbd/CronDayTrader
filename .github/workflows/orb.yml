@@ -1,14 +1,13 @@
-name: ORB bot and GitHub Pages
+name: ORB strategy
 
 on:
   schedule:
-    # 9:00 AM New York in winter, 10:00 AM in summer.
-    # A single trigger avoids duplicate scans during daylight-saving time.
+    # 9:00 a.m. New York in winter; 10:00 a.m. during daylight time.
     - cron: '0 14 * * 1-5'
   workflow_dispatch:
 
 concurrency:
-  group: orb-bot
+  group: orb-strategy
   cancel-in-progress: false
 
 permissions:
@@ -17,43 +16,32 @@ permissions:
   id-token: write
 
 jobs:
-  run-bot-and-publish:
+  run-strategy:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Install dependencies
         run: pip install alpaca-py pyyaml
-      - name: Run ORB paper bot
+      - name: Run ORB paper strategy
         run: python strategies/ORB/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
-      - name: Commit updated report data
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/orb_events.csv
-          if ! git diff --cached --quiet; then
-            git commit -m "Update ORB paper-trading report data"
-            git push
-          else
-            echo "No new report rows to commit."
-          fi
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+
+  commit-reports:
+    needs: run-strategy
+    uses: ./.github/workflows/reusable-commit-reports.yml
+    permissions:
+      contents: write
+
+  deploy-pages:
+    needs: commit-reports
+    uses: ./.github/workflows/reusable-deploy-pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
