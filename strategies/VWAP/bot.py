@@ -1,0 +1,121 @@
+"""VWAP mean-reversion paper strategy.
+
+Signal: after the opening period, wait for price to trade at least the configured
+percentage away from session VWAP, then close back across VWAP. Target is VWAP;
+the stop is beyond the recent swing extreme. Paper trading only.
+"""
+import csv
+import os
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import yaml
+from alpaca.data.historical import StockHistoricalDataClient
+from alpaca.data.requests import StockBarsRequest
+from alpaca.data.timeframe import TimeFrame
+from alpaca.trading.client import TradingClient
+from alpaca.trading.enums import OrderSide, TimeInForce, QueryOrderStatus
+from alpaca.trading.requests import LimitOrderRequest, StopLossRequest, TakeProfitRequest, GetOrdersRequest
+
+NY = ZoneInfo("America/New_York")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+with open(os.path.join(ROOT, "shared", "symbols.yml"), encoding="utf-8") as f:
+    CFG = yaml.safe_load(f)
+
+SYMBOLS = CFG["symbols"]
+RISK_USD = float(CFG.get("risk_per_trade_usd", 100))
+MAX_QTY = int(CFG.get("max_shares", 500))
+DEVIATION_PCT = float(CFG.get("vwap_deviation_pct", 0.003))
+KEY, SECRET = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
+trading = TradingClient(KEY, SECRET, paper=True)
+data = StockHistoricalDataClient(KEY, SECRET)
+LOG = os.path.join(ROOT, "docs", "data", "vwap_events.csv")
+FIELDS = ["strategy","timestamp_ny","date","symbol","event","side","qty","entry","stop","target","note"]
+
+def log(symbol, event, side="", qty="", entry="", stop="", target="", note=""):
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    now = datetime.now(NY)
+    row = dict(strategy="VWAP", timestamp_ny=now.isoformat(timespec="seconds"),
+               date=now.strftime("%Y-%m-%d"), symbol=symbol, event=event, side=side,
+               qty=qty, entry=entry, stop=stop, target=target, note=note)
+    new = not os.path.exists(LOG) or os.path.getsize(LOG) == 0
+    with open(LOG, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        if new: w.writeheader()
+        w.writerow(row)
+
+def get_session_bars(symbol, start, end):
+    req = StockBarsRequest(symbol_or_symbols=symbol, timeframe=TimeFrame.Minute,
+                           start=start, end=end, feed="iex")
+    frame = data.get_stock_bars(req).df
+    if frame.empty: return frame
+    if getattr(frame.index, "nlevels", 1) > 1:
+        frame = frame.xs(symbol, level="symbol")
+    frame.index = frame.index.tz_convert(NY)
+    return frame.sort_index()
+
+def vwap(frame):
+    typical = (frame["high"] + frame["low"] + frame["close"]) / 3
+    volume = frame["volume"].astype(float)
+    total = volume.sum()
+    return float((typical * volume).sum() / total) if total else float("nan")
+
+def main():
+    now = datetime.now(NY)
+    if now.weekday() >= 5 or not trading.get_clock().is_open:
+        print("Market is closed; exiting.")
+        return
+    start = now.replace(hour=9, minute=30, second=0, microsecond=0)
+    if now < now.replace(hour=10, minute=0, second=0, microsecond=0):
+        print("VWAP strategy starts at 10:00 a.m. New York time.")
+        return
+    orders = trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, after=start))
+    already = {o.symbol for o in orders}
+    for symbol in SYMBOLS:
+        if symbol in already:
+            log(symbol, "skipped", note="Symbol already has an order today")
+            continue
+        frame = get_session_bars(symbol, start, now)
+        if len(frame) < 10:
+            log(symbol, "skipped", note="Insufficient session bars")
+            continue
+        current_vwap = vwap(frame)
+        last = frame.iloc[-1]
+        prev = frame.iloc[-2]
+        close, previous_close = float(last.close), float(prev.close)
+        # Long: stretched below VWAP, then a close crosses back above it.
+        # Short: stretched above VWAP, then a close crosses back below it.
+        side = None
+        if previous_close < current_vwap * (1 - DEVIATION_PCT) and close > current_vwap:
+            side = "buy"
+            stop = float(frame.tail(5).low.min()) - 0.02
+            target = current_vwap
+        elif previous_close > current_vwap * (1 + DEVIATION_PCT) and close < current_vwap:
+            side = "sell"
+            stop = float(frame.tail(5).high.max()) + 0.02
+            target = current_vwap
+        else:
+            log(symbol, "no_setup", note=f"Close {close:.2f}; VWAP {current_vwap:.2f}")
+            continue
+        entry = close
+        risk = abs(entry - stop)
+        reward = abs(target - entry)
+        qty = min(MAX_QTY, int(RISK_USD / risk)) if risk > 0 else 0
+        if qty < 1 or reward <= 0 or risk <= 0:
+            log(symbol, "skipped", side, qty, f"{entry:.2f}", f"{stop:.2f}", f"{target:.2f}", "Invalid risk/reward or size")
+            continue
+        # Avoid market orders: submit a DAY limit bracket near the signal close.
+        trading.submit_order(LimitOrderRequest(
+            symbol=symbol, qty=qty,
+            side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
+            time_in_force=TimeInForce.DAY, limit_price=round(entry, 2),
+            order_class="bracket",
+            take_profit=TakeProfitRequest(limit_price=round(target, 2)),
+            stop_loss=StopLossRequest(stop_price=round(stop, 2))))
+        log(symbol, "order_placed", side, qty, f"{entry:.2f}", f"{stop:.2f}", f"{target:.2f}",
+            f"VWAP reversion; session VWAP {current_vwap:.2f}")
+    print(f"VWAP scan complete. Events: {LOG}")
+
+if __name__ == "__main__":
+    main()
