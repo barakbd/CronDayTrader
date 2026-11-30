@@ -1,0 +1,22 @@
+name: manual-refresh-all-dashboard-data
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: cron-daytrader-strategies
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  refresh-dashboard:
+    uses: ./.github/workflows/reusable-refresh-all-dashboard-data.yml
+    secrets: inherit
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
