@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check Python syntax
-        run: python -m py_compile strategies/ORB/bot.py
+        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py
       - name: Install configuration dependency
         run: pip install pyyaml
       - name: Validate shared symbols configuration
@@ -45,7 +45,7 @@ jobs:
           python - <<'PY'
           import ast, csv, tempfile
           from pathlib import Path
-          source = Path('strategies/ORB/bot.py').read_text()
+          source = Path('strategies/ORB/bot.py').read_text() + Path('strategies/VWAP/bot.py').read_text()
           tree = ast.parse(source)
           imports_csv = any(
               isinstance(node, ast.Import) and any(alias.name == 'csv' for alias in node.names)
