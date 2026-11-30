@@ -21,7 +21,7 @@ a{color:var(--accent)}.notice{border-left:3px solid var(--accent);padding:10px 1
 </head>
 <body><main>
 <header><div><h1>CronDayTrader</h1><div class="sub">Paper-trading activity · Broker-reconciled trade reporting</div></div><span class="pill" id="updated">Loading data…</span></header>
-<div class="notice"><strong>Paper-trading reports.</strong> Event CSVs currently include synthetic demo rows for dashboard preview; those rows are not real orders. The trade ledger and positions reports are generated from Alpaca paper-account fills and positions. Realized P/L is gross (before fees). No P/L is inferred from an order submission or an unfilled order.</div>
+<div class="notice"><strong>Paper-trading reports.</strong> Event CSVs currently include synthetic demo rows for dashboard preview; those rows are not real orders. The trade ledger is generated from Alpaca paper-account fills; open-trade marks use the latest IEX trade price. Realized P/L is gross (before fees). No P/L is inferred from an order submission or an unfilled order.</div>
 <div class="grid">
  <div class="card"><div class="metric-label">Realized P/L · gross</div><div class="metric" id="realized">—</div></div>
  <div class="card"><div class="metric-label">Unrealized P/L · open positions</div><div class="metric" id="unrealized">—</div></div>
