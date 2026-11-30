@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   refresh-dashboard-data:
+    environment: dev
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
