@@ -54,7 +54,7 @@ Each strategy has three CSV reports under `docs/data/`:
 - `orb_trades.csv` / `vwap_trades.csv`: one row per filled bracket parent order, with actual entry fill, exit fill totals, open quantity, status, and gross realized P/L. Partial exits are included as partial closures.
 - `orb_positions.csv` / `vwap_positions.csv`: current open paper-account positions and Alpaca's unrealized P/L snapshot.
 
-Trade and position reports are refreshed by a read-only Alpaca reconciliation step after each strategy run. Realized P/L is calculated from actual reported fills and is gross before fees; unrealized P/L is sourced from the current broker position snapshot. The two strategies use separate Alpaca credentials and are reported separately. These reports do not include unfilled orders as trades.
+New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports are refreshed by a read-only Alpaca reconciliation step after each strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## GitHub Pages setup (one-time)
 
