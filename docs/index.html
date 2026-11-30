@@ -99,7 +99,7 @@ async function load(){
   document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[
    r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,
    r.unrealized_pnl===""?"—":"<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open positions reported by Alpaca.</td></tr>';
+  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trade quantities.</td></tr>';
   document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[
    r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,
    r.exit_avg_price,r.status,"<span class='"+cls(n(r.realized_pnl_gross))+"'>"+money(n(r.realized_pnl_gross))+"</span>"
