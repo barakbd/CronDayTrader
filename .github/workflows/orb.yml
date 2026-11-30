@@ -1,4 +1,4 @@
-name: ORB bot
+name: ORB bot and GitHub Pages
 
 on:
   schedule:
@@ -12,20 +12,49 @@ concurrency:
   group: orb-bot
   cancel-in-progress: false
 
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
 jobs:
-  run-bot:
+  run-bot-and-publish:
     runs-on: ubuntu-latest
-    environment: dev
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install alpaca-py pyyaml google-api-python-client google-auth
-      - run: python strategies/ORB/bot.py
+      - name: Install dependencies
+        run: pip install alpaca-py pyyaml
+      - name: Run ORB paper bot
+        run: python strategies/ORB/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
-          GDRIVE_CREDENTIALS: ${{ secrets.GDRIVE_CREDENTIALS }}
-          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+      - name: Commit updated report data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/orb_events.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "Update ORB paper-trading report data"
+            git push
+          else
+            echo "No new report rows to commit."
+          fi
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
