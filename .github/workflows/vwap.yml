@@ -33,32 +33,24 @@ jobs:
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
-      - name: Reconcile VWAP fills and open positions (read-only)
-        run: python shared/reconcile_trades.py --strategy VWAP
-        env:
-          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
-          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
-      - name: Snapshot VWAP paper-account balances (read-only)
-        run: python shared/publish_account_snapshot.py --strategy VWAP
-        env:
-          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
-          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
-      - name: Commit updated VWAP reports
+      - name: Commit VWAP strategy events
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/vwap_events.csv docs/data/vwap_trades.csv docs/data/vwap_positions.csv docs/data/vwap_account.csv
+          git add docs/data/vwap_events.csv
           if ! git diff --cached --quiet; then
-            git commit -m "Update VWAP paper-trading reports"
+            git commit -m "Update VWAP strategy events"
             git push origin main
           else
-            echo "No VWAP report changes."
+            echo "No VWAP event changes."
           fi
 
-  deploy-pages:
+  refresh-dashboard:
+    if: ${{ always() }}
     needs: run-strategy
-    uses: ./.github/workflows/reusable-deploy-pages.yml
+    uses: ./.github/workflows/reusable-refresh-dashboard.yml
+    secrets: inherit
     permissions:
-      contents: read
+      contents: write
       pages: write
       id-token: write
