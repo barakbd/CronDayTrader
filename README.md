@@ -63,7 +63,7 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. Open the repository's **Actions** tab and run **ORB bot and GitHub Pages** manually when ready, or wait for its next scheduled run.
+4. To publish only the dashboard without running either trading strategy, open **Actions → Deploy dashboard only → Run workflow**. The ORB and VWAP workflows also deploy Pages after their strategy and reporting steps.
 
 After the first successful deployment, the dashboard should be available at:
 
@@ -114,6 +114,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 .github/workflows/reusable-commit-reports.yml  Shared CSV commit workflow
 .github/workflows/reusable-deploy-pages.yml   Shared Pages deployment workflow
 .github/workflows/validate-strategies.yml     Manual safe validation workflow
+.github/workflows/deploy-dashboard.yml       Manual dashboard-only deployment
 strategies/ORB/bot.py        ORB paper-trading strategy
 strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
 shared/symbols.yml           Shared symbols and risk configuration
