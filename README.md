@@ -77,24 +77,24 @@ The dashboard is built from the public CSV at `docs/data/orb_events.csv` and cur
 The following is a **conceptual text mockup**, not a screenshot of the live site. It illustrates the intended information hierarchy; the live dashboard may differ as it evolves.
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ CronDayTrader                         Paper-trading activity │
-├──────────────────┬──────────────────┬─────────────────────────┤
-│ Recorded events  │ Orders submitted │ Skipped / no setup      │
-│       0          │        0         │          0              │
-├──────────────────────────────────────────────────────────────┤
-│ Activity by symbol                                             │
-│ QQQ   ·············                                           │
-│ SPY   ·········                                               │
-│ IWM   ····                                                     │
-│ DIA   ···                                                      │
-├──────────────────────────────────────────────────────────────┤
-│ Recent events                                                  │
-│ Time (NY)       Strategy  Symbol  Event        Side  Qty       │
-│ —               ORB       —       Waiting for first run        │
-├──────────────────────────────────────────────────────────────┤
-│ Download/view raw event CSV                                    │
-└──────────────────────────────────────────────────────────────┘
++--------------------------------------------------------------+
+| CronDayTrader                         Paper-trading activity |
++------------------+------------------+------------------------+
+| Recorded events  | Orders submitted | Skipped / no setup     |
+|       0          |        0         |          0             |
++--------------------------------------------------------------+
+| Activity by symbol                                             |
+| QQQ   .............                                           |
+| SPY   .........                                               |
+| IWM   ....                                                     |
+| DIA   ...                                                      |
++--------------------------------------------------------------+
+| Recent events                                                  |
+| Time (NY)    Strategy  Symbol  Event            Side   Qty    |
+| --           ORB       --      Waiting for first run           |
++--------------------------------------------------------------+
+| View or download raw event CSV                                |
++--------------------------------------------------------------+
 ```
 
 The zeroes and empty activity above are placeholders for illustration, not live trading results.
