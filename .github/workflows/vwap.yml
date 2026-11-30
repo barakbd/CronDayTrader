@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: vwap-strategy
+  group: cron-daytrader-strategies
   cancel-in-progress: false
 
 permissions:
