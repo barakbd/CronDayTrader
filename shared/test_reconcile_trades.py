@@ -46,6 +46,11 @@ class ReconcileTests(unittest.TestCase):
         parent.order_class = "simple"
         self.assertIsNone(order_trade_row("ORB", parent))
 
+    def test_nested_child_order_is_ignored(self):
+        child = order("ORB", "buy", [])
+        child.parent_order_id = "parent-order"
+        self.assertIsNone(order_trade_row("ORB", child))
+
     def test_open_trade_mark_to_market(self):
         trade = {"trade_id": "abc", "symbol": "SPY", "side": "buy", "open_qty": "5", "entry_price": "100"}
         rows = build_position_rows("ORB", [trade], {"SPY": {"price": 103}}, "now")
