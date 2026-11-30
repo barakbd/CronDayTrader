@@ -1,4 +1,4 @@
-name: Validate strategies
+name: validate-strategies
 
 on:
   workflow_dispatch:
