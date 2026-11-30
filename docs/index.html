@@ -88,7 +88,7 @@ async function csvPair(urls){
 }
 function showAccount(prefix,row){
  const fields=[["Cash","cash"],["Equity","equity"],["BuyingPower","buying_power"],["Portfolio","portfolio_value"],["DailyPnl","daily_pnl"]];
- for(const [suffix,key] of fields){const el=document.getElementById(prefix+suffix);const v=num(row[key]);el.textContent=row[key]===""?"—":money(v);el.className="metric "+(key==="daily_pnl"?tone(v):"")}
+ for(const [suffix,key] of fields){const el=document.getElementById(prefix+suffix);const raw=row[key];const v=num(raw);el.textContent=raw==null||raw===""?"—":money(v);el.className="metric "+(raw==null||raw===""?"":key==="daily_pnl"?tone(v):"")}
  document.getElementById(prefix+"AsOf").textContent=row.as_of_utc||"No snapshot yet";
 }
 function drawComparison(trades){
