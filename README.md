@@ -42,15 +42,19 @@ The workflow is `.github/workflows/orb.yml`.
 
 A manual run executes the paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
-The bot records ORB strategy events in `docs/data/orb_events.csv`. The workflow commits new report rows and then deploys the `docs/` directory to GitHub Pages.
+The bot records ORB strategy events in `docs/data/orb_events.csv`. After the strategy finishes, a separate read-only reconciliation step fetches actual filled bracket orders and current paper-account positions from Alpaca, writes the trade and position CSVs, commits all updated reports, and deploys `docs/` to GitHub Pages.
 
 ### CSV directory and format
 
 Reports live under **`docs/data/`**, not `shared/`. The `shared/` directory is reserved for configuration used by multiple strategies (such as the symbol universe and risk settings).
 
-Each strategy writes one event CSV: `docs/data/orb_events.csv` and `docs/data/vwap_events.csv`. It uses an **event-log (long) format**: each row is one strategy event, with fields such as timestamp, date, symbol, event type, side, quantity, entry, stop, and target. In other words, the date and symbol are columns describing each row; symbols are not spread across separate columns. This keeps the format flexible when a strategy generates several events for the same symbol on one day.
+Each strategy has three CSV reports under `docs/data/`:
 
-Each CSV uses the same columns and retains a strategy name, allowing the dashboard to combine files and compare strategies. Future strategies can add their own CSV using the same schema.
+- `orb_events.csv` / `vwap_events.csv`: strategy signals and order-submission events. An `order_placed` row is not evidence of a fill.
+- `orb_trades.csv` / `vwap_trades.csv`: one row per filled bracket parent order, with actual entry fill, exit fill totals, open quantity, status, and gross realized P/L. Partial exits are included as partial closures.
+- `orb_positions.csv` / `vwap_positions.csv`: current open paper-account positions and Alpaca's unrealized P/L snapshot.
+
+Trade and position reports are refreshed by a read-only Alpaca reconciliation step after each strategy run. Realized P/L is calculated from actual reported fills and is gross before fees; unrealized P/L is sourced from the current broker position snapshot. The two strategies use separate Alpaca credentials and are reported separately. These reports do not include unfilled orders as trades.
 
 ## GitHub Pages setup (one-time)
 
@@ -69,15 +73,7 @@ If the Pages URL does not load, check the latest **ORB bot and GitHub Pages** ru
 
 ## Dashboard and report data
 
-The dashboard combines the public strategy CSVs in `docs/data/` and currently summarizes:
-
-- Recorded strategy events
-- Submitted orders
-- Skipped setups
-- No-setup results
-- Event counts by symbol and recent event history
-
-**Important reporting limitation:** these are strategy events and order-submission records. They do not yet confirm that an order filled, that an exit executed, or what the realized profit or loss was. Do not interpret an `order_placed` event as a completed trade or use the current dashboard as a P&L statement. Fill, exit, and realized-P&L tracking must be added before the dashboard can report actual trading performance.
+The dashboard reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from current open positions, open-position counts, and trade status. Strategy event counts are shown separately and may include synthetic demo rows used for the dashboard preview. Do not interpret an `order_placed` event as a filled trade. P/L is gross before fees and should be treated as paper-account reporting, not audited accounting.
 
 ## Dashboard layout preview
 
@@ -122,6 +118,12 @@ strategies/ORB/bot.py        ORB paper-trading strategy
 strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
 shared/symbols.yml           Shared symbols and risk configuration
 docs/index.html               Dashboard
-docs/data/orb_events.csv      Public ORB event history
-docs/data/vwap_events.csv     Public VWAP event history
+shared/reconcile_trades.py    Read-only broker fill/position reconciliation
+shared/test_reconcile_trades.py Reconciliation unit tests
+docs/data/orb_events.csv      ORB strategy events
+docs/data/vwap_events.csv     VWAP strategy events
+docs/data/orb_trades.csv      ORB filled-trade ledger
+docs/data/vwap_trades.csv     VWAP filled-trade ledger
+docs/data/orb_positions.csv   ORB open positions
+docs/data/vwap_positions.csv  VWAP open positions
 ```
