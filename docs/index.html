@@ -76,11 +76,13 @@ async function load(){
   const trades=tradeBatches.flat().sort((a,b)=>(b.entry_time||"").localeCompare(a.entry_time||""));
   const positions=positionBatches.flat().sort((a,b)=>(a.strategy+a.symbol).localeCompare(b.strategy+b.symbol));
   const realized=trades.reduce((s,r)=>s+n(r.realized_pnl_gross),0);
+  const missingMarks=positions.some(r=>r.unrealized_pnl==="");
   const unrealized=positions.reduce((s,r)=>s+n(r.unrealized_pnl),0);
   const closed=trades.filter(r=>r.status==="closed").length;
   const open=positions.reduce((s,r)=>s+(n(r.qty)!==0?1:0),0);
   const setMoney=(id,v)=>{const el=document.getElementById(id);el.textContent=money(v);el.className="metric "+cls(v)};
-  setMoney("realized",realized);setMoney("unrealized",unrealized);
+  setMoney("realized",realized);
+  if(missingMarks){document.getElementById("unrealized").textContent="—";document.getElementById("unrealized").className="metric"}else{setMoney("unrealized",unrealized)}
   document.getElementById("openPositions").textContent=open;
   document.getElementById("closedTrades").textContent=closed;
   document.getElementById("events").textContent=events.length;
@@ -90,12 +92,13 @@ async function load(){
   const summary=["ORB","VWAP"].map(strategy=>{
    const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy);
    const rp=ts.reduce((s,r)=>s+n(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+n(r.unrealized_pnl),0);
-   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+cls(rp)+"'>"+money(rp)+"</td><td class='"+cls(up)+"'>"+money(up)+"</td></tr>";
+   const strategyMissing=ps.some(p=>p.unrealized_pnl==="");
+   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+cls(rp)+"'>"+money(rp)+"</td><td class='"+(strategyMissing?"":cls(up))+"'>"+(strategyMissing?"—":money(up))+"</td></tr>";
   }).join("");
   document.getElementById("strategySummary").innerHTML=summary;
   document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[
    r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,
-   "<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
+   r.unrealized_pnl===""?"—":"<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
   ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open positions reported by Alpaca.</td></tr>';
   document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[
    r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,
