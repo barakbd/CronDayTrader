@@ -1,4 +1,4 @@
-name: ORB strategy
+name: strategy - ORB
 
 on:
   schedule:
