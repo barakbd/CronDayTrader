@@ -1,12 +1,11 @@
 """VWAP mean-reversion paper strategy.
 
-Signal: after the opening period, wait for price to trade at least the configured
-percentage away from session VWAP, then close back across VWAP. Target is VWAP;
-the stop is beyond the recent swing extreme. Paper trading only.
+Wait for price to stretch from session VWAP, then turn back toward VWAP
+while remaining on the stretched side. The target is VWAP; stop is beyond
+the recent swing extreme. Paper trading only.
 """
 import csv
 import os
-import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -17,6 +16,7 @@ from alpaca.data.timeframe import TimeFrame
 from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import OrderSide, TimeInForce, QueryOrderStatus
 from alpaca.trading.requests import LimitOrderRequest, StopLossRequest, TakeProfitRequest, GetOrdersRequest
+from signals import classify_signal, valid_bracket
 
 NY = ZoneInfo("America/New_York")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -26,6 +26,7 @@ with open(os.path.join(ROOT, "shared", "symbols.yml"), encoding="utf-8") as f:
 SYMBOLS = CFG["symbols"]
 RISK_USD = float(CFG.get("risk_per_trade_usd", 100))
 MAX_QTY = int(CFG.get("max_shares", 500))
+MIN_RR = float(CFG.get("min_reward_to_risk", 1.0))
 DEVIATION_PCT = float(CFG.get("vwap_deviation_pct", 0.003))
 KEY, SECRET = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
 trading = TradingClient(KEY, SECRET, paper=True)
@@ -81,31 +82,28 @@ def main():
             log(symbol, "skipped", note="Insufficient session bars")
             continue
         current_vwap = vwap(frame)
-        last = frame.iloc[-1]
-        prev = frame.iloc[-2]
+        previous_vwap = vwap(frame.iloc[:-1])
+        last, prev = frame.iloc[-1], frame.iloc[-2]
         close, previous_close = float(last.close), float(prev.close)
-        # Long: stretched below VWAP, then a close crosses back above it.
-        # Short: stretched above VWAP, then a close crosses back below it.
-        side = None
-        if previous_close < current_vwap * (1 - DEVIATION_PCT) and close > current_vwap:
-            side = "buy"
-            stop = float(frame.tail(5).low.min()) - 0.02
-            target = current_vwap
-        elif previous_close > current_vwap * (1 + DEVIATION_PCT) and close < current_vwap:
-            side = "sell"
-            stop = float(frame.tail(5).high.max()) + 0.02
-            target = current_vwap
-        else:
+        side = classify_signal(previous_close, close, previous_vwap, current_vwap, DEVIATION_PCT)
+        if side is None:
             log(symbol, "no_setup", note=f"Close {close:.2f}; VWAP {current_vwap:.2f}")
             continue
         entry = close
-        risk = abs(entry - stop)
-        reward = abs(target - entry)
-        qty = min(MAX_QTY, int(RISK_USD / risk)) if risk > 0 else 0
-        if qty < 1 or reward <= 0 or risk <= 0:
-            log(symbol, "skipped", side, qty, f"{entry:.2f}", f"{stop:.2f}", f"{target:.2f}", "Invalid risk/reward or size")
+        if side == "buy":
+            stop = float(frame.tail(5).low.min()) - 0.02
+        else:
+            stop = float(frame.tail(5).high.max()) + 0.02
+        target = current_vwap
+        if not valid_bracket(side, entry, stop, target, MIN_RR):
+            log(symbol, "skipped", side, "", f"{entry:.2f}", f"{stop:.2f}", f"{target:.2f}",
+                f"Bracket invalid or reward/risk below {MIN_RR:.2f}")
             continue
-        # Avoid market orders: submit a DAY limit bracket near the signal close.
+        risk = entry - stop if side == "buy" else stop - entry
+        qty = min(MAX_QTY, int(RISK_USD / risk)) if risk > 0 else 0
+        if qty < 1:
+            log(symbol, "skipped", side, qty, f"{entry:.2f}", f"{stop:.2f}", f"{target:.2f}", "Quantity below one share")
+            continue
         trading.submit_order(LimitOrderRequest(
             symbol=symbol, qty=qty,
             side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
