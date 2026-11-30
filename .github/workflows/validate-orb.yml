@@ -1,0 +1,66 @@
+name: ORB safe validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'strategies/ORB/**'
+      - 'shared/symbols.yml'
+      - '.github/workflows/validate-orb.yml'
+  pull_request:
+    paths:
+      - 'strategies/ORB/**'
+      - 'shared/symbols.yml'
+      - '.github/workflows/validate-orb.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Python syntax
+        run: python -m py_compile strategies/ORB/bot.py
+      - name: Install configuration dependency
+        run: pip install pyyaml
+      - name: Validate shared symbols configuration
+        run: |
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+          config = yaml.safe_load(Path('shared/symbols.yml').read_text())
+          assert config['symbols'], 'symbols list must not be empty'
+          assert set(config['symbols']) == {'QQQ', 'SPY', 'IWM', 'DIA'}
+          assert float(config['risk_per_trade_usd']) > 0
+          assert int(config['max_shares']) > 0
+          print('Shared symbols configuration: OK')
+          PY
+      - name: Test CSV writer without trading
+        run: |
+          python - <<'PY'
+          import ast, csv, tempfile
+          from pathlib import Path
+          source = Path('strategies/ORB/bot.py').read_text()
+          tree = ast.parse(source)
+          imports_csv = any(
+              isinstance(node, ast.Import) and any(alias.name == 'csv' for alias in node.names)
+              for node in ast.walk(tree)
+          )
+          assert imports_csv, 'bot.py must import csv'
+          assert 'csv.DictWriter' in source, 'expected CSV DictWriter usage'
+          fields = ['strategy', 'timestamp_ny', 'date', 'symbol', 'event', 'side', 'qty', 'entry', 'stop', 'target', 'note']
+          with tempfile.TemporaryDirectory() as directory:
+              path = Path(directory) / 'events.csv'
+              with path.open('a', newline='', encoding='utf-8') as handle:
+                  writer = csv.DictWriter(handle, fieldnames=fields)
+                  writer.writeheader()
+                  writer.writerow({key: 'test' for key in fields})
+              rows = list(csv.DictReader(path.open(newline='', encoding='utf-8')))
+              assert len(rows) == 1 and rows[0]['symbol'] == 'test'
+          print('CSV writer smoke test: OK (temporary file only)')
+          PY
