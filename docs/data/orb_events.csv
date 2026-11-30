@@ -1,1 +1,9 @@
 strategy,timestamp_ny,date,symbol,event,side,qty,entry,stop,target,note
+ORB,2026-11-23T09:46:12-05:00,2026-11-23,SPY,order_placed,buy,10,680.25,679.75,681.75,DEMO ONLY - synthetic sample row; not a real order
+ORB,2026-11-23T09:47:03-05:00,2026-11-23,QQQ,skipped,buy,,610.40,609.90,611.20,DEMO ONLY - synthetic sample row; reward-to-risk filter
+ORB,2026-11-24T09:51:28-05:00,2026-11-24,IWM,no_setup,,,,,,DEMO ONLY - synthetic sample row; no qualifying setup
+ORB,2026-11-24T09:48:41-05:00,2026-11-24,DIA,order_placed,sell,5,472.10,472.60,470.60,DEMO ONLY - synthetic sample row; not a real order
+ORB,2026-11-25T09:53:09-05:00,2026-11-25,SPY,skipped,sell,,679.80,680.30,678.90,DEMO ONLY - synthetic sample row; quantity below minimum
+ORB,2026-11-25T09:49:55-05:00,2026-11-25,QQQ,order_placed,buy,8,612.50,611.90,614.30,DEMO ONLY - synthetic sample row; not a real order
+ORB,2026-11-27T09:50:17-05:00,2026-11-27,IWM,order_placed,buy,12,245.30,244.80,246.80,DEMO ONLY - synthetic sample row; not a real order
+ORB,2026-11-27T09:56:02-05:00,2026-11-27,DIA,no_setup,,,,,,DEMO ONLY - synthetic sample row; no qualifying setup
