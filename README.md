@@ -7,9 +7,10 @@ Automated **Alpaca paper-trading** strategies, with shared symbol configuration 
 ## Strategies
 
 - **ORB (Opening Range Breakout):** `strategies/ORB/bot.py`
+- **VWAP mean reversion:** `strategies/VWAP/bot.py`
 - **Shared symbols and risk settings:** `shared/symbols.yml`
 
-The ORB bot builds its opening range from 9:30–9:45 a.m. New York time, then scans for setups. It uses the shared symbol list and configured risk limits.
+The ORB bot builds its opening range from 9:30–9:45 a.m. New York time, then scans for setups. The VWAP strategy looks for a close back across session VWAP after price has deviated from it by the configured threshold. Both use the shared symbol list and risk limits.
 
 ## Required GitHub Actions secrets
 
@@ -19,6 +20,8 @@ Add these repository secrets under **Settings → Secrets and variables → Acti
 | --- | --- |
 | `ALPACA_KEY_ORB` | Alpaca paper-trading API key for ORB |
 | `ALPACA_SECRET_ORB` | Alpaca paper-trading API secret for ORB |
+| `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
+| `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
 
 The workflow maps these secrets to the environment variables expected by the bot.
 
@@ -41,9 +44,9 @@ The bot records ORB strategy events in `docs/data/orb_events.csv`. The workflow 
 
 Reports live under **`docs/data/`**, not `shared/`. The `shared/` directory is reserved for configuration used by multiple strategies (such as the symbol universe and risk settings).
 
-The current ORB report is one CSV file: `docs/data/orb_events.csv`. It uses an **event-log (long) format**: each row is one strategy event, with fields such as timestamp, date, symbol, event type, side, quantity, entry, stop, and target. In other words, the date and symbol are columns describing each row; symbols are not spread across separate columns. This keeps the format flexible when a strategy generates several events for the same symbol on one day.
+Each strategy writes one event CSV: `docs/data/orb_events.csv` and `docs/data/vwap_events.csv`. It uses an **event-log (long) format**: each row is one strategy event, with fields such as timestamp, date, symbol, event type, side, quantity, entry, stop, and target. In other words, the date and symbol are columns describing each row; symbols are not spread across separate columns. This keeps the format flexible when a strategy generates several events for the same symbol on one day.
 
-As additional strategies are added, the intended convention is one event CSV per strategy in the same folder, for example `orb_events.csv`, `vwap_events.csv`, and `ema_events.csv`. A strategy name column is also retained so the dashboard can combine the files and compare strategies. The current implementation has only the ORB CSV; the future files are a planned convention, not files that exist yet.
+Each CSV uses the same columns and retains a strategy name, allowing the dashboard to combine files and compare strategies. Future strategies can add their own CSV using the same schema.
 
 ## GitHub Pages setup (one-time)
 
@@ -62,7 +65,7 @@ If the Pages URL does not load, check the latest **ORB bot and GitHub Pages** ru
 
 ## Dashboard and report data
 
-The dashboard is built from the public CSV at `docs/data/orb_events.csv` and currently summarizes:
+The dashboard combines the public strategy CSVs in `docs/data/` and currently summarizes:
 
 - Recorded strategy events
 - Submitted orders
@@ -106,9 +109,14 @@ This repository is public, and a GitHub Pages site published from it is public t
 ## Project layout
 
 ```text
-.github/workflows/orb.yml    ORB schedule and Pages deployment
+ .github/workflows/orb.yml    ORB strategy workflow
+.github/workflows/vwap.yml   VWAP strategy workflow
+.github/workflows/reusable-commit-reports.yml  Shared CSV commit workflow
+.github/workflows/reusable-deploy-pages.yml   Shared Pages deployment workflow
 strategies/ORB/bot.py        ORB paper-trading strategy
+strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
 shared/symbols.yml           Shared symbols and risk configuration
 docs/index.html               Dashboard
 docs/data/orb_events.csv      Public ORB event history
+docs/data/vwap_events.csv     Public VWAP event history
 ```
