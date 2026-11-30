@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CronDayTrader | Paper Trading Dashboard</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#141c30;--muted:#9aa8c2;--line:#283550;--text:#edf2ff;--accent:#7dd3fc}
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c30;--muted:#9aa8c2;--line:#283550;--text:#edf2ff;--accent:#7dd3fc;--good:#86efac;--bad:#fca5a5}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:1180px;margin:auto;padding:28px 20px 60px}header{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap}
+main{max-width:1220px;margin:auto;padding:28px 20px 60px}header{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap}
 h1{font-size:clamp(25px,4vw,36px);margin:0}h2{font-size:18px;margin:0 0 14px}.muted,.sub{color:var(--muted)}.sub{margin:6px 0 24px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
 .card,section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
@@ -15,23 +15,37 @@ h1{font-size:clamp(25px,4vw,36px);margin:0}h2{font-size:18px;margin:0 0 14px}.mu
 section{margin-top:16px;overflow:hidden}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:600}
 a{color:var(--accent)}.notice{border-left:3px solid var(--accent);padding:10px 14px;background:#10253a;color:#d8efff;border-radius:6px;margin-top:18px}
 .status{font-size:13px;color:var(--muted)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--muted)}
+.positive{color:var(--good)}.negative{color:var(--bad)}
 @media(max-width:600px){main{padding:20px 12px}.card,section{padding:14px}}
 </style>
 </head>
 <body><main>
-<header><div><h1>CronDayTrader</h1><div class="sub">Paper-trading activity · Public dashboard</div></div><span class="pill" id="updated">Loading data…</span></header>
-<div class="notice"><strong>DEMO DATA — NOT REAL TRADING ACTIVITY.</strong> Both strategy CSVs currently contain synthetic sample rows only, added to preview the dashboard layout. No orders shown here were submitted to Alpaca. When live paper-trading begins, replace/remove these sample rows. This dashboard does not yet report confirmed fills, closed positions, or realized profit and loss.</div>
+<header><div><h1>CronDayTrader</h1><div class="sub">Paper-trading activity · Broker-reconciled trade reporting</div></div><span class="pill" id="updated">Loading data…</span></header>
+<div class="notice"><strong>Paper-trading reports.</strong> Event CSVs currently include synthetic demo rows for dashboard preview; those rows are not real orders. The trade ledger and positions reports are generated from Alpaca paper-account fills and positions. Realized P/L is gross (before fees). No P/L is inferred from an order submission or an unfilled order.</div>
 <div class="grid">
-<div class="card"><div class="metric-label">Recorded events</div><div class="metric" id="events">—</div></div>
-<div class="card"><div class="metric-label">Orders submitted</div><div class="metric" id="orders">—</div></div>
-<div class="card"><div class="metric-label">Skipped setups</div><div class="metric" id="skipped">—</div></div>
-<div class="card"><div class="metric-label">No-setup results</div><div class="metric" id="noSetup">—</div></div>
+ <div class="card"><div class="metric-label">Realized P/L · gross</div><div class="metric" id="realized">—</div></div>
+ <div class="card"><div class="metric-label">Unrealized P/L · open positions</div><div class="metric" id="unrealized">—</div></div>
+ <div class="card"><div class="metric-label">Open positions</div><div class="metric" id="openPositions">—</div></div>
+ <div class="card"><div class="metric-label">Closed trades</div><div class="metric" id="closedTrades">—</div></div>
 </div>
-<section><h2>Activity by symbol</h2><div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Events</th><th>Orders submitted</th><th>Skipped</th><th>No setup</th></tr></thead><tbody id="symbols"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
+<div class="grid">
+ <div class="card"><div class="metric-label">Recorded strategy events (includes demo rows)</div><div class="metric" id="events">—</div></div>
+ <div class="card"><div class="metric-label">Orders submitted (events)</div><div class="metric" id="orders">—</div></div>
+ <div class="card"><div class="metric-label">Skipped setups (events)</div><div class="metric" id="skipped">—</div></div>
+ <div class="card"><div class="metric-label">No-setup results (events)</div><div class="metric" id="noSetup">—</div></div>
+</div>
+<section><h2>Performance by strategy</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Closed trades</th><th>Open trades</th><th>Realized P/L · gross</th><th>Open-position unrealized P/L</th></tr></thead><tbody id="strategySummary"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
+<section><h2>Open paper positions</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Average entry</th><th>Current price</th><th>Unrealized P/L</th><th>As of (UTC)</th></tr></thead><tbody id="positions"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div></section>
+<section><h2>Trade ledger · actual fills</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Trade ID</th><th>Symbol</th><th>Side</th><th>Entry time</th><th>Entry avg</th><th>Entry qty</th><th>Exit qty</th><th>Open qty</th><th>Exit avg</th><th>Status</th><th>Realized P/L · gross</th></tr></thead><tbody id="trades"><tr><td colspan="12" class="muted">Loading…</td></tr></tbody></table></div></section>
 <section><h2>Recent strategy events</h2><div class="table-wrap"><table><thead><tr><th>Timestamp (New York)</th><th>Strategy</th><th>Symbol</th><th>Event</th><th>Side</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Note</th></tr></thead><tbody id="history"><tr><td colspan="10" class="muted">Loading…</td></tr></tbody></table></div></section>
-<p class="status">Data sources: <a href="./data/orb_events.csv">orb_events.csv</a> · <a href="./data/vwap_events.csv">vwap_events.csv</a>. Updated whenever a strategy workflow publishes successfully.</p>
+<p class="status">Reports: <a href="./data/orb_trades.csv">ORB trades</a> · <a href="./data/vwap_trades.csv">VWAP trades</a> · <a href="./data/orb_positions.csv">ORB positions</a> · <a href="./data/vwap_positions.csv">VWAP positions</a> · <a href="./data/orb_events.csv">ORB events</a> · <a href="./data/vwap_events.csv">VWAP events</a>. Position and fill reports refresh after each strategy workflow run.</p>
 </main>
 <script>
+const paths={
+ events:["./data/orb_events.csv","./data/vwap_events.csv"],
+ trades:["./data/orb_trades.csv","./data/vwap_trades.csv"],
+ positions:["./data/orb_positions.csv","./data/vwap_positions.csv"]
+};
 function parseCSV(text){
  const rows=[];let row=[],field="",quoted=false;
  for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];
@@ -45,27 +59,55 @@ function parseCSV(text){
  return rows.filter(r=>r.length>1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||""])));
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function n(v){const x=Number(v);return Number.isFinite(x)?x:0}
+function money(v){return (v<0?"−":"")+"$"+Math.abs(v).toFixed(2)}
+function cls(v){return v<0?"negative":v>0?"positive":""}
+async function fetchGroup(urls){
+ const rs=await Promise.all(urls.map(u=>fetch(u,{cache:"no-store"})));
+ const bad=rs.find(r=>!r.ok);if(bad)throw new Error("Report file unavailable ("+bad.status+")");
+ return Promise.all(rs.map(r=>r.text().then(parseCSV)));
+}
 async function load(){
  try{
-  const sources=["./data/orb_events.csv","./data/vwap_events.csv"];
-  const responses=await Promise.all(sources.map(url=>fetch(url,{cache:"no-store"})));
-  const failed=responses.find(r=>!r.ok);
-  if(failed)throw new Error("Could not load report data ("+failed.status+")");
-  const batches=await Promise.all(responses.map(r=>r.text()));
-  const rows=batches.flatMap(parseCSV).sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
-  const count=e=>rows.filter(r=>r.event===e).length;
-  document.getElementById("events").textContent=rows.length;
-  document.getElementById("orders").textContent=count("order_placed");
-  document.getElementById("skipped").textContent=count("skipped");
-  document.getElementById("noSetup").textContent=count("no_setup");
-  document.getElementById("updated").textContent=rows.length?"Latest event: "+rows[0].timestamp_ny+" ET":"No events recorded yet";
-  const syms=[...new Set(rows.map(r=>r.symbol))].sort();
-  document.getElementById("symbols").innerHTML=syms.length?syms.map(s=>{
-   const x=rows.filter(r=>r.symbol===s);
-   return "<tr><td><strong>"+esc(s)+"</strong></td><td>"+x.length+"</td><td>"+x.filter(r=>r.event==="order_placed").length+"</td><td>"+x.filter(r=>r.event==="skipped").length+"</td><td>"+x.filter(r=>r.event==="no_setup").length+"</td></tr>";
-  }).join(""):'<tr><td colspan="5" class="muted">No symbol activity yet.</td></tr>';
-  document.getElementById("history").innerHTML=rows.length?rows.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No events recorded yet. The dashboard will populate after the first bot run that records an event.</td></tr>';
- }catch(e){document.getElementById("updated").textContent="Data unavailable";document.getElementById("history").innerHTML='<tr><td colspan="10">'+esc(e.message)+'</td></tr>'}
+  const [eventBatches,tradeBatches,positionBatches]=await Promise.all([
+   fetchGroup(paths.events),fetchGroup(paths.trades),fetchGroup(paths.positions)
+  ]);
+  const events=eventBatches.flat().sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
+  const trades=tradeBatches.flat().sort((a,b)=>(b.entry_time||"").localeCompare(a.entry_time||""));
+  const positions=positionBatches.flat().sort((a,b)=>(a.strategy+a.symbol).localeCompare(b.strategy+b.symbol));
+  const realized=trades.reduce((s,r)=>s+n(r.realized_pnl_gross),0);
+  const unrealized=positions.reduce((s,r)=>s+n(r.unrealized_pnl),0);
+  const closed=trades.filter(r=>r.status==="closed").length;
+  const open=positions.reduce((s,r)=>s+(n(r.qty)!==0?1:0),0);
+  const setMoney=(id,v)=>{const el=document.getElementById(id);el.textContent=money(v);el.className="metric "+cls(v)};
+  setMoney("realized",realized);setMoney("unrealized",unrealized);
+  document.getElementById("openPositions").textContent=open;
+  document.getElementById("closedTrades").textContent=closed;
+  document.getElementById("events").textContent=events.length;
+  document.getElementById("orders").textContent=events.filter(r=>r.event==="order_placed").length;
+  document.getElementById("skipped").textContent=events.filter(r=>r.event==="skipped").length;
+  document.getElementById("noSetup").textContent=events.filter(r=>r.event==="no_setup").length;
+  const summary=["ORB","VWAP"].map(strategy=>{
+   const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy);
+   const rp=ts.reduce((s,r)=>s+n(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+n(r.unrealized_pnl),0);
+   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+cls(rp)+"'>"+money(rp)+"</td><td class='"+cls(up)+"'>"+money(up)+"</td></tr>";
+  }).join("");
+  document.getElementById("strategySummary").innerHTML=summary;
+  document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[
+   r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,
+   "<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
+  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open positions reported by Alpaca.</td></tr>';
+  document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[
+   r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,
+   r.exit_avg_price,r.status,"<span class='"+cls(n(r.realized_pnl_gross))+"'>"+money(n(r.realized_pnl_gross))+"</span>"
+  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet. Submitted or unfilled orders are not counted as trades.</td></tr>';
+  document.getElementById("history").innerHTML=events.length?events.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No strategy events.</td></tr>';
+  const latest=[...positions.map(p=>p.as_of_utc),...trades.map(t=>t.entry_time)].filter(Boolean).sort().pop();
+  document.getElementById("updated").textContent=latest?"Last report timestamp: "+latest:"No broker reports yet";
+ }catch(e){
+  document.getElementById("updated").textContent="Data unavailable";
+  document.getElementById("trades").innerHTML='<tr><td colspan="12">'+esc(e.message)+'</td></tr>';
+ }
 }
 load();
 </script></body></html>
