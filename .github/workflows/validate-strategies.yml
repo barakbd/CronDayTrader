@@ -15,7 +15,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check Python syntax
-        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py
+        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/reconcile_trades.py shared/test_reconcile_trades.py
+      - name: Test trade reconciliation calculations (no broker calls)
+        run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
       - name: Install YAML parser
         run: pip install pyyaml
       - name: Validate shared configuration
@@ -40,11 +42,16 @@ jobs:
           from pathlib import Path
 
           expected = ['strategy', 'timestamp_ny', 'date', 'symbol', 'event', 'side', 'qty', 'entry', 'stop', 'target', 'note']
-          for name in ('orb_events.csv', 'vwap_events.csv'):
-              path = Path('docs/data') / name
-              with path.open(newline='', encoding='utf-8') as handle:
-                  reader = csv.reader(handle)
-                  header = next(reader, [])
-                  assert header == expected, f'{name}: unexpected CSV header: {header}'
+          trade_expected = ['strategy', 'trade_id', 'symbol', 'side', 'entry_time', 'entry_price', 'entry_qty', 'exit_qty', 'open_qty', 'exit_time', 'exit_avg_price', 'status', 'realized_pnl_gross']
+          position_expected = ['strategy', 'as_of_utc', 'symbol', 'side', 'qty', 'avg_entry_price', 'current_price', 'unrealized_pnl']
+          files = {
+              'orb_events.csv': expected, 'vwap_events.csv': expected,
+              'orb_trades.csv': trade_expected, 'vwap_trades.csv': trade_expected,
+              'orb_positions.csv': position_expected, 'vwap_positions.csv': position_expected,
+          }
+          for name, columns in files.items():
+              with (Path('docs/data') / name).open(newline='', encoding='utf-8') as handle:
+                  header = next(csv.reader(handle), [])
+                  assert header == columns, f'{name}: unexpected CSV header: {header}'
               print(f'{name}: CSV header OK')
           PY
