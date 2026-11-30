@@ -70,7 +70,7 @@ After the first successful deployment, the dashboard should be available at:
 
 **https://barakbd.github.io/CronDayTrader/**
 
-If the Pages URL does not load, check the latest **ORB bot and GitHub Pages** run in the Actions tab for a failure message.
+If the Pages URL does not load, check the latest **strategy - ORB** run in the Actions tab for a failure message.
 
 ## Dashboard and report data
 
