@@ -31,7 +31,7 @@ Never put API keys, secrets, account identifiers, or other private information i
 
 ## Manual strategy validation
 
-The workflow `.github/workflows/validate-strategies.yml` is available under **Actions → Validate strategies → Run workflow**. It checks Python syntax, the shared symbols/risk configuration, and the report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+The workflow `.github/workflows/validate-strategies.yml` is available under **Actions → Validate strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
 
 ## Running ORB
 
