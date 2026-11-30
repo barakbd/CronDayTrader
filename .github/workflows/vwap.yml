@@ -38,11 +38,16 @@ jobs:
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
+      - name: Snapshot VWAP paper-account balances (read-only)
+        run: python shared/publish_account_snapshot.py --strategy VWAP
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
       - name: Commit updated VWAP reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/vwap_events.csv docs/data/vwap_trades.csv docs/data/vwap_positions.csv
+          git add docs/data/vwap_events.csv docs/data/vwap_trades.csv docs/data/vwap_positions.csv docs/data/vwap_account.csv
           if ! git diff --cached --quiet; then
             git commit -m "Update VWAP paper-trading reports"
             git push origin main
