@@ -1,4 +1,4 @@
-name: Publish dashboard
+name: publish-dashboard
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/publish-dashboard.yml'
-      - '.github/workflows/reusable-deploy-pages.yml'
+      - '.github/workflows/update-pages-dashboard.yml'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: ./.github/workflows/reusable-deploy-pages.yml
+    uses: ./.github/workflows/update-pages-dashboard.yml
     permissions:
       contents: read
       pages: write
