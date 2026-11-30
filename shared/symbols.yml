@@ -15,3 +15,6 @@ min_reward_to_risk: 1.0
 
 # Hard cap on shares per order, as a safety net.
 max_shares: 500
+
+# VWAP strategy: minimum distance from session VWAP before a reversion signal.
+vwap_deviation_pct: 0.003
