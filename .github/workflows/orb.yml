@@ -38,11 +38,16 @@ jobs:
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
+      - name: Snapshot ORB paper-account balances (read-only)
+        run: python shared/publish_account_snapshot.py --strategy ORB
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
       - name: Commit updated ORB reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/orb_events.csv docs/data/orb_trades.csv docs/data/orb_positions.csv
+          git add docs/data/orb_events.csv docs/data/orb_trades.csv docs/data/orb_positions.csv docs/data/orb_account.csv
           if ! git diff --cached --quiet; then
             git commit -m "Update ORB paper-trading reports"
             git push origin main
