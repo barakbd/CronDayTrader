@@ -35,7 +35,15 @@ The workflow is `.github/workflows/orb.yml`.
 
 A manual run executes the paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
-The bot records strategy events in `docs/data/orb_events.csv`. The workflow commits new report rows and then deploys the `docs/` directory to GitHub Pages.
+The bot records ORB strategy events in `docs/data/orb_events.csv`. The workflow commits new report rows and then deploys the `docs/` directory to GitHub Pages.
+
+### CSV directory and format
+
+Reports live under **`docs/data/`**, not `shared/`. The `shared/` directory is reserved for configuration used by multiple strategies (such as the symbol universe and risk settings).
+
+The current ORB report is one CSV file: `docs/data/orb_events.csv`. It uses an **event-log (long) format**: each row is one strategy event, with fields such as timestamp, date, symbol, event type, side, quantity, entry, stop, and target. In other words, the date and symbol are columns describing each row; symbols are not spread across separate columns. This keeps the format flexible when a strategy generates several events for the same symbol on one day.
+
+As additional strategies are added, the intended convention is one event CSV per strategy in the same folder, for example `orb_events.csv`, `vwap_events.csv`, and `ema_events.csv`. A strategy name column is also retained so the dashboard can combine the files and compare strategies. The current implementation has only the ORB CSV; the future files are a planned convention, not files that exist yet.
 
 ## GitHub Pages setup (one-time)
 
@@ -63,6 +71,33 @@ The dashboard is built from the public CSV at `docs/data/orb_events.csv` and cur
 - Event counts by symbol and recent event history
 
 **Important reporting limitation:** these are strategy events and order-submission records. They do not yet confirm that an order filled, that an exit executed, or what the realized profit or loss was. Do not interpret an `order_placed` event as a completed trade or use the current dashboard as a P&L statement. Fill, exit, and realized-P&L tracking must be added before the dashboard can report actual trading performance.
+
+## Dashboard layout preview
+
+The following is a **conceptual text mockup**, not a screenshot of the live site. It illustrates the intended information hierarchy; the live dashboard may differ as it evolves.
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ CronDayTrader                         Paper-trading activity │
+├──────────────────┬──────────────────┬─────────────────────────┤
+│ Recorded events  │ Orders submitted │ Skipped / no setup      │
+│       0          │        0         │          0              │
+├──────────────────────────────────────────────────────────────┤
+│ Activity by symbol                                             │
+│ QQQ   ·············                                           │
+│ SPY   ·········                                               │
+│ IWM   ····                                                     │
+│ DIA   ···                                                      │
+├──────────────────────────────────────────────────────────────┤
+│ Recent events                                                  │
+│ Time (NY)       Strategy  Symbol  Event        Side  Qty       │
+│ —               ORB       —       Waiting for first run        │
+├──────────────────────────────────────────────────────────────┤
+│ Download/view raw event CSV                                    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+The zeroes and empty activity above are placeholders for illustration, not live trading results.
 
 ## Public repository and data warning
 
