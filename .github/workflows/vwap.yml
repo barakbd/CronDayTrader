@@ -1,4 +1,4 @@
-name: VWAP mean-reversion strategy
+name: strategy - VWAP
 
 on:
   schedule:
