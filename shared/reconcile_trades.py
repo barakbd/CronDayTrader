@@ -122,9 +122,15 @@ def reconcile(strategy):
     orders = trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=500, nested=True))
     trades = build_trade_rows(strategy, orders)
     symbols = sorted({r["symbol"] for r in trades if number(r["open_qty"]) > 0})
-    latest = market_data.get_stock_latest_trade(
-        StockLatestTradeRequest(symbol_or_symbols=symbols, feed="iex")
-    ) if symbols else {}
+    latest = {}
+    if symbols:
+        try:
+            latest = market_data.get_stock_latest_trade(
+                StockLatestTradeRequest(symbol_or_symbols=symbols, feed="iex")
+            )
+        except Exception as exc:
+            # Preserve realized-fill reporting even when a current market mark is unavailable.
+            print(f"Latest IEX trade marks unavailable ({type(exc).__name__}); unrealized P/L will be blank.")
     as_of = datetime.now(timezone.utc).isoformat(timespec="seconds")
     positions = build_position_rows(strategy, trades, latest, as_of)
     write_csv(DATA_DIR / f"{strategy.lower()}_trades.csv", TRADE_FIELDS, trades)
