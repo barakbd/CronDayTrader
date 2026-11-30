@@ -108,6 +108,7 @@ def main():
             symbol=symbol, qty=qty,
             side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
             time_in_force=TimeInForce.DAY, limit_price=round(entry, 2),
+            client_order_id=f"VWAP-{symbol}-{now.strftime('%Y%m%d-%H%M%S')}",
             order_class="bracket",
             take_profit=TakeProfitRequest(limit_price=round(target, 2)),
             stop_loss=StopLossRequest(stop_price=round(stop, 2))))
