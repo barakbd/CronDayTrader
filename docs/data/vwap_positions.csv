@@ -1,1 +1,1 @@
-strategy,as_of_utc,symbol,side,qty,avg_entry_price,current_price,unrealized_pnl
+strategy,trade_id,symbol,side,qty,avg_entry_price,current_price,unrealized_pnl,as_of_utc
