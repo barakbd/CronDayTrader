@@ -5,197 +5,139 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CronDayTrader | Paper Trading Dashboard</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1020;--panel:#141c30;--muted:#9aa8c2;--line:#283550;--text:#edf2ff;--accent:#7dd3fc;--good:#86efac;--bad:#fca5a5}
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c30;--muted:#9aa8c2;--line:#283550;--text:#edf2ff;--accent:#7dd3fc;--orb:#7dd3fc;--vwap:#c4b5fd;--good:#86efac;--bad:#fca5a5}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:1220px;margin:auto;padding:28px 20px 60px}header{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;flex-wrap:wrap}
-h1{font-size:clamp(25px,4vw,36px);margin:0}h2{font-size:18px;margin:0 0 14px}.muted,.sub{color:var(--muted)}.sub{margin:6px 0 24px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
+h1{font-size:clamp(25px,4vw,36px);margin:0}h2{font-size:18px;margin:0 0 14px}.muted,.sub,.status{color:var(--muted)}.sub{margin:6px 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0}
 .card,section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-.metric{font-size:30px;font-weight:700;margin-top:6px}.metric-label{color:var(--muted);font-size:13px}
+.metric{font-size:30px;font-weight:700;margin-top:6px;overflow-wrap:anywhere}.metric-label{color:var(--muted);font-size:13px}
 section{margin-top:16px;overflow:hidden}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:600}
 a{color:var(--accent)}.notice{border-left:3px solid var(--accent);padding:10px 14px;background:#10253a;color:#d8efff;border-radius:6px;margin-top:18px}
-.status{font-size:13px;color:var(--muted)}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--muted)}
-.positive{color:var(--good)}.negative{color:var(--bad)}
+.status{font-size:13px}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--muted)}
+.positive{color:var(--good)}.negative{color:var(--bad)}.account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.account-card h3{margin:0 0 12px;font-size:16px}.account-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}.account-metrics .metric{font-size:23px}
+.legend{display:flex;gap:18px;flex-wrap:wrap}.legend span{font-size:13px}
 @media(max-width:600px){main{padding:20px 12px}.card,section{padding:14px}}
 </style>
 </head>
 <body><main>
-<header><div><h1>CronDayTrader</h1><div class="sub">Paper-trading activity · Broker-reconciled trade reporting</div></div><span class="pill" id="updated">Loading data…</span></header>
-<div class="notice"><strong>Paper-trading reports.</strong> Event CSVs currently include synthetic demo rows for dashboard preview; those rows are not real orders. The trade ledger is generated from Alpaca paper-account fills; open-trade marks use the latest IEX trade price. Realized P/L is gross (before fees). No P/L is inferred from an order submission or an unfilled order.</div>
+<header><div><h1>CronDayTrader</h1><div class="sub">Paper-trading activity · Alpaca account snapshots · Broker-reconciled trade reporting</div></div><span class="pill" id="updated">Loading data…</span></header>
+<div class="notice"><strong>Public paper-trading dashboard.</strong> The exact ORB and VWAP Alpaca paper-account balances shown below are public. Do not store credentials, account IDs, or raw broker responses in this repository. Event CSVs may include synthetic demo rows; those are not real orders. P/L from trades is gross before fees.</div>
+
+<section><h2>Alpaca paper-account balances</h2><p class="status">Read-only snapshots from the separate ORB and VWAP API credentials. Refreshed after each strategy workflow run.</p>
+<div class="account-grid">
+ <article class="card account-card"><h3>ORB account</h3><div class="account-metrics">
+  <div><div class="metric-label">Cash balance</div><div class="metric" id="orbCash">—</div></div>
+  <div><div class="metric-label">Equity</div><div class="metric" id="orbEquity">—</div></div>
+  <div><div class="metric-label">Buying power</div><div class="metric" id="orbBuyingPower">—</div></div>
+  <div><div class="metric-label">Portfolio value</div><div class="metric" id="orbPortfolio">—</div></div>
+  <div><div class="metric-label">Daily P/L</div><div class="metric" id="orbDailyPnl">—</div></div>
+  <div><div class="metric-label">Last updated (UTC)</div><div class="status" id="orbAsOf">—</div></div>
+ </div></article>
+ <article class="card account-card"><h3>VWAP account</h3><div class="account-metrics">
+  <div><div class="metric-label">Cash balance</div><div class="metric" id="vwapCash">—</div></div>
+  <div><div class="metric-label">Equity</div><div class="metric" id="vwapEquity">—</div></div>
+  <div><div class="metric-label">Buying power</div><div class="metric" id="vwapBuyingPower">—</div></div>
+  <div><div class="metric-label">Portfolio value</div><div class="metric" id="vwapPortfolio">—</div></div>
+  <div><div class="metric-label">Daily P/L</div><div class="metric" id="vwapDailyPnl">—</div></div>
+  <div><div class="metric-label">Last updated (UTC)</div><div class="status" id="vwapAsOf">—</div></div>
+ </div></article>
+</div></section>
+
 <div class="grid">
- <div class="card"><div class="metric-label">Realized P/L · gross</div><div class="metric" id="realized">—</div></div>
- <div class="card"><div class="metric-label">Unrealized P/L · open positions</div><div class="metric" id="unrealized">—</div></div>
- <div class="card"><div class="metric-label">Open positions</div><div class="metric" id="openPositions">—</div></div>
+ <div class="card"><div class="metric-label">Combined realized P/L · gross</div><div class="metric" id="realized">—</div></div>
+ <div class="card"><div class="metric-label">Combined unrealized P/L · open trades</div><div class="metric" id="unrealized">—</div></div>
+ <div class="card"><div class="metric-label">Open strategy trades</div><div class="metric" id="openPositions">—</div></div>
  <div class="card"><div class="metric-label">Closed trades</div><div class="metric" id="closedTrades">—</div></div>
 </div>
-<div class="grid">
- <div class="card"><div class="metric-label">Recorded strategy events (includes demo rows)</div><div class="metric" id="events">—</div></div>
- <div class="card"><div class="metric-label">Orders submitted (events)</div><div class="metric" id="orders">—</div></div>
- <div class="card"><div class="metric-label">Skipped setups (events)</div><div class="metric" id="skipped">—</div></div>
- <div class="card"><div class="metric-label">No-setup results (events)</div><div class="metric" id="noSetup">—</div></div>
-</div>
-<section><h2>Performance by strategy</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Closed trades</th><th>Open trades</th><th>Realized P/L · gross</th><th>Open-position unrealized P/L</th></tr></thead><tbody id="strategySummary"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
-<section><h2>Strategy performance comparison</h2><p class="status">Cumulative realized gross P/L from broker-reconciled exit fills. Open trades and demo event rows are excluded.</p><div id="performanceChart" role="img" aria-label="Cumulative realized profit and loss comparison for ORB and VWAP"><p class="muted">Loading strategy performance…</p></div></section>
-<section><h2>Open paper positions</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Average entry</th><th>Current price</th><th>Unrealized P/L</th><th>As of (UTC)</th></tr></thead><tbody id="positions"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div></section>
+<section><h2>Strategy performance comparison</h2><p class="status">Cumulative realized gross P/L from actual Alpaca exit fills, grouped by exit date. Demo event rows and open trades are excluded.</p><div id="performanceChart"><p class="muted">Loading strategy performance…</p></div><div class="legend"><span style="color:var(--orb)">● ORB</span><span style="color:var(--vwap)">● VWAP</span></div></section>
+<section><h2>Performance by strategy</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Closed trades</th><th>Open trades</th><th>Realized P/L · gross</th><th>Open-trade unrealized P/L</th></tr></thead><tbody id="strategySummary"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody></table></div></section>
+<section><h2>Open paper trades</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Average entry</th><th>Current price</th><th>Unrealized P/L</th><th>As of (UTC)</th></tr></thead><tbody id="positions"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div></section>
 <section><h2>Trade ledger · actual fills</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Trade ID</th><th>Symbol</th><th>Side</th><th>Entry time</th><th>Entry avg</th><th>Entry qty</th><th>Exit qty</th><th>Open qty</th><th>Exit avg</th><th>Status</th><th>Realized P/L · gross</th></tr></thead><tbody id="trades"><tr><td colspan="12" class="muted">Loading…</td></tr></tbody></table></div></section>
 <section><h2>Recent strategy events</h2><div class="table-wrap"><table><thead><tr><th>Timestamp (New York)</th><th>Strategy</th><th>Symbol</th><th>Event</th><th>Side</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Note</th></tr></thead><tbody id="history"><tr><td colspan="10" class="muted">Loading…</td></tr></tbody></table></div></section>
-<p class="status">Reports: <a href="./data/orb_trades.csv">ORB trades</a> · <a href="./data/vwap_trades.csv">VWAP trades</a> · <a href="./data/orb_positions.csv">ORB positions</a> · <a href="./data/vwap_positions.csv">VWAP positions</a> · <a href="./data/orb_events.csv">ORB events</a> · <a href="./data/vwap_events.csv">VWAP events</a>. Position and fill reports refresh after each strategy workflow run.</p>
+<p class="status">CSV reports: <a href="./data/orb_account.csv">ORB account</a> · <a href="./data/vwap_account.csv">VWAP account</a> · <a href="./data/orb_trades.csv">ORB trades</a> · <a href="./data/vwap_trades.csv">VWAP trades</a> · <a href="./data/orb_positions.csv">ORB positions</a> · <a href="./data/vwap_positions.csv">VWAP positions</a> · <a href="./data/orb_events.csv">ORB events</a> · <a href="./data/vwap_events.csv">VWAP events</a>.</p>
 </main>
 <script>
-const paths={
+const files={
  events:["./data/orb_events.csv","./data/vwap_events.csv"],
  trades:["./data/orb_trades.csv","./data/vwap_trades.csv"],
- positions:["./data/orb_positions.csv","./data/vwap_positions.csv"]
+ positions:["./data/orb_positions.csv","./data/vwap_positions.csv"],
+ accounts:["./data/orb_account.csv","./data/vwap_account.csv"]
 };
 function parseCSV(text){
  const rows=[];let row=[],field="",quoted=false;
- for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];
-  if(quoted){if(c==='"'&&n==='"'){field+='"';i++}else if(c==='"'){quoted=false}else{field+=c}}
-  else if(c==='"'){quoted=true}else if(c===","){row.push(field);field=""}
+ for(let i=0;i<text.length;i++){const c=text[i],next=text[i+1];
+  if(quoted){if(c==='"'&&next==='"'){field+='"';i++}else if(c==='"')quoted=false;else field+=c}
+  else if(c==='"')quoted=true;else if(c===","){row.push(field);field=""}
   else if(c==="\n"){row.push(field);rows.push(row);row=[];field=""}
-  else if(c!=="\r"){field+=c}
+  else if(c!=="\r")field+=c;
  }
  if(field.length||row.length){row.push(field);rows.push(row)}
  const headers=rows.shift()||[];
- return rows.filter(r=>r.length>1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||""])));
+ return rows.filter(r=>r.some(v=>v!=="")).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||""])));
 }
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function n(v){const x=Number(v);return Number.isFinite(x)?x:0}
-function money(v){return (v<0?"−":"")+"$"+Math.abs(v).toFixed(2)}
-function cls(v){return v<0?"negative":v>0?"positive":""}
-async function fetchGroup(urls){
- const rs=await Promise.all(urls.map(u=>fetch(u,{cache:"no-store"})));
- const bad=rs.find(r=>!r.ok);if(bad)throw new Error("Report file unavailable ("+bad.status+")");
- return Promise.all(rs.map(r=>r.text().then(parseCSV)));
+function num(v){const x=Number(v);return Number.isFinite(x)?x:0}
+function money(v){return (v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function tone(v){return v<0?"negative":v>0?"positive":""}
+async function csvPair(urls){
+ const responses=await Promise.all(urls.map(url=>fetch(url+"?v="+Date.now(),{cache:"no-store"})));
+ const failed=responses.find(r=>!r.ok);if(failed)throw new Error("A report could not be loaded (HTTP "+failed.status+").");
+ return Promise.all(responses.map(r=>r.text().then(parseCSV)));
+}
+function showAccount(prefix,row){
+ const fields=[["Cash","cash"],["Equity","equity"],["BuyingPower","buying_power"],["Portfolio","portfolio_value"],["DailyPnl","daily_pnl"]];
+ for(const [suffix,key] of fields){const el=document.getElementById(prefix+suffix);const v=num(row[key]);el.textContent=row[key]===""?"—":money(v);el.className="metric "+(key==="daily_pnl"?tone(v):"")}
+ document.getElementById(prefix+"AsOf").textContent=row.as_of_utc||"No snapshot yet";
+}
+function drawComparison(trades){
+ const rows=trades.filter(r=>r.exit_time&&num(r.exit_qty)>0);
+ const dates=[...new Set(rows.map(r=>String(r.exit_time).slice(0,10)))].sort();
+ const host=document.getElementById("performanceChart");
+ if(!dates.length){host.innerHTML='<p class="muted">No completed exit fills yet. The chart will populate when either strategy closes a trade.</p>';return}
+ const series={ORB:[],VWAP:[]};
+ for(const strategy of ["ORB","VWAP"]){let total=0;for(const date of dates){
+  total+=rows.filter(r=>r.strategy===strategy&&String(r.exit_time).slice(0,10)===date).reduce((s,r)=>s+num(r.realized_pnl_gross),0);
+  series[strategy].push(total);
+ }}
+ const W=920,H=310,L=82,R=24,T=18,B=48,values=[0,...series.ORB,...series.VWAP];
+ let low=Math.min(...values),high=Math.max(...values);if(low===high){low-=1;high+=1}
+ const x=i=>L+(dates.length===1?(W-L-R)/2:i*(W-L-R)/(dates.length-1));
+ const y=v=>T+(high-v)*(H-T-B)/(high-low);
+ let svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="ORB and VWAP cumulative realized profit and loss comparison">';
+ for(let i=0;i<=5;i++){const value=low+(high-low)*i/5,yy=y(value);svg+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#34435d"/><text x="'+(L-10)+'" y="'+(yy+4)+'" text-anchor="end" fill="#9aa8c2" font-size="11">'+esc(money(value))+'</text>'}
+ for(const strategy of ["ORB","VWAP"]){const color=strategy==="ORB"?"#7dd3fc":"#c4b5fd";const points=series[strategy].map((v,i)=>x(i)+","+y(v)).join(" ");svg+='<polyline fill="none" stroke="'+color+'" stroke-width="3" points="'+points+'"/>';series[strategy].forEach((v,i)=>{svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+color+'"><title>'+strategy+" "+dates[i]+": "+money(v)+'</title></circle>'})}
+ const indexes=[...new Set([0,Math.floor((dates.length-1)/2),dates.length-1])];for(const i of indexes)svg+='<text x="'+x(i)+'" y="'+(H-16)+'" text-anchor="middle" fill="#9aa8c2" font-size="11">'+esc(dates[i])+'</text>';
+ svg+="</svg>";host.innerHTML=svg;
 }
 async function load(){
  try{
-  const [eventBatches,tradeBatches,positionBatches]=await Promise.all([
-   fetchGroup(paths.events),fetchGroup(paths.trades),fetchGroup(paths.positions)
-  ]);
-  const events=eventBatches.flat().sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
-  const trades=tradeBatches.flat().sort((a,b)=>(b.entry_time||"").localeCompare(a.entry_time||""));
-  const positions=positionBatches.flat().sort((a,b)=>(a.strategy+a.symbol).localeCompare(b.strategy+b.symbol));
-  const realized=trades.reduce((s,r)=>s+n(r.realized_pnl_gross),0);
-  const missingMarks=positions.some(r=>r.unrealized_pnl==="");
-  const unrealized=positions.reduce((s,r)=>s+n(r.unrealized_pnl),0);
+  const [eventSets,tradeSets,positionSets,accountSets]=await Promise.all([csvPair(files.events),csvPair(files.trades),csvPair(files.positions),csvPair(files.accounts)]);
+  const events=eventSets.flat().sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
+  const trades=tradeSets.flat().sort((a,b)=>(b.entry_time||"").localeCompare(a.entry_time||""));
+  const positions=positionSets.flat();
+  const [orbAccount,vwapAccount]=accountSets.map(rows=>rows[0]||{});
+  showAccount("orb",orbAccount);showAccount("vwap",vwapAccount);
+  const realized=trades.reduce((s,r)=>s+num(r.realized_pnl_gross),0);
+  const marksMissing=positions.some(r=>r.unrealized_pnl==="");
+  const unrealized=positions.reduce((s,r)=>s+num(r.unrealized_pnl),0);
   const closed=trades.filter(r=>r.status==="closed").length;
-  const open=positions.reduce((s,r)=>s+(n(r.qty)!==0?1:0),0);
-  const setMoney=(id,v)=>{const el=document.getElementById(id);el.textContent=money(v);el.className="metric "+cls(v)};
-  setMoney("realized",realized);
-  if(missingMarks){document.getElementById("unrealized").textContent="—";document.getElementById("unrealized").className="metric"}else{setMoney("unrealized",unrealized)}
+  const open=positions.filter(r=>num(r.qty)!==0).length;
+  for(const [id,value] of [["realized",realized],["unrealized",unrealized]]){const el=document.getElementById(id);el.textContent=id==="unrealized"&&marksMissing?"—":money(value);el.className="metric "+(id==="unrealized"&&marksMissing?"":tone(value))}
   document.getElementById("openPositions").textContent=open;
   document.getElementById("closedTrades").textContent=closed;
-  document.getElementById("events").textContent=events.length;
-  document.getElementById("orders").textContent=events.filter(r=>r.event==="order_placed").length;
-  document.getElementById("skipped").textContent=events.filter(r=>r.event==="skipped").length;
-  document.getElementById("noSetup").textContent=events.filter(r=>r.event==="no_setup").length;
-  // Compare cumulative realized P/L by exit date; only rows with actual exit fills contribute.
-  const chartRows=trades.filter(r=>r.exit_time && n(r.exit_qty)>0);
-  const dates=[...new Set(chartRows.map(r=>String(r.exit_time).slice(0,10)))].sort();
-  const series={ORB:[],VWAP:[]};
-  for(const strategy of ["ORB","VWAP"]){
-   let running=0;
-   for(const date of dates){
-    running+=chartRows.filter(r=>r.strategy===strategy && String(r.exit_time).slice(0,10)===date)
-      .reduce((sum,r)=>sum+n(r.realized_pnl_gross),0);
-    series[strategy].push(running);
-   }
-  }
-  const chart=document.getElementById("performanceChart");
-  if(!dates.length){
-   chart.innerHTML='<p class="muted">No completed exit fills yet. The comparison chart will populate after ORB or VWAP trades close.</p>';
-  }else{
-   const W=900,H=300,L=76,R=24,T=18,B=48,all=[...series.ORB,...series.VWAP,0];
-   let lo=Math.min(...all),hi=Math.max(...all);if(lo===hi){lo-=1;hi+=1}
-   const x=i=>L+(dates.length===1?(W-L-R)/2:i*(W-L-R)/(dates.length-1));
-   const y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
-   const ticks=5;
-   let svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Cumulative realized gross P and L by exit date">';
-   for(let i=0;i<=ticks;i++){const v=lo+(hi-lo)*i/ticks,yy=y(v);svg+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#34435d"/><text x="'+(L-10)+'" y="'+(yy+4)+'" fill="#9aa8c2" font-size="11" text-anchor="end">
+  drawComparison(trades);
+  document.getElementById("strategySummary").innerHTML=["ORB","VWAP"].map(strategy=>{
    const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy);
-   const rp=ts.reduce((s,r)=>s+n(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+n(r.unrealized_pnl),0);
-   const strategyMissing=ps.some(p=>p.unrealized_pnl==="");
-   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+cls(rp)+"'>"+money(rp)+"</td><td class='"+(strategyMissing?"":cls(up))+"'>"+(strategyMissing?"—":money(up))+"</td></tr>";
+   const rp=ts.reduce((s,r)=>s+num(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+num(r.unrealized_pnl),0),missing=ps.some(r=>r.unrealized_pnl==="");
+   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+tone(rp)+"'>"+money(rp)+"</td><td class='"+(missing?"":tone(up))+"'>"+(missing?"—":money(up))+"</td></tr>";
   }).join("");
-  document.getElementById("strategySummary").innerHTML=summary;
-  document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[
-   r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,
-   r.unrealized_pnl===""?"—":"<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trade quantities.</td></tr>';
-  document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[
-   r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,
-   r.exit_avg_price,r.status,"<span class='"+cls(n(r.realized_pnl_gross))+"'>"+money(n(r.realized_pnl_gross))+"</span>"
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet. Submitted or unfilled orders are not counted as trades.</td></tr>';
+  document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,r.unrealized_pnl===""?"—":money(num(r.unrealized_pnl)),r.as_of_utc].map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trades.</td></tr>';
+  document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,r.exit_avg_price,r.status,money(num(r.realized_pnl_gross))].map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet.</td></tr>';
   document.getElementById("history").innerHTML=events.length?events.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No strategy events.</td></tr>';
-  const latest=[...positions.map(p=>p.as_of_utc),...trades.map(t=>t.entry_time)].filter(Boolean).sort().pop();
-  document.getElementById("updated").textContent=latest?"Last report timestamp: "+latest:"No broker reports yet";
- }catch(e){
-  document.getElementById("updated").textContent="Data unavailable";
-  document.getElementById("trades").innerHTML='<tr><td colspan="12">'+esc(e.message)+'</td></tr>';
- }
-}
-load();
-</script></body></html>
-+v.toFixed(0)+'</text>'}
-   for(const strategy of ["ORB","VWAP"]){
-    const pts=series[strategy].map((v,i)=>x(i)+','+y(v)).join(' ');
-    const stroke=strategy==="ORB"?"#7dd3fc":"#c4b5fd";
-    svg+='<polyline fill="none" stroke="'+stroke+'" stroke-width="3" points="'+pts+'"/>';
-    series[strategy].forEach((v,i)=>{svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+stroke+'"><title>'+strategy+' '+dates[i]+': 
-   const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy);
-   const rp=ts.reduce((s,r)=>s+n(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+n(r.unrealized_pnl),0);
-   const strategyMissing=ps.some(p=>p.unrealized_pnl==="");
-   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+cls(rp)+"'>"+money(rp)+"</td><td class='"+(strategyMissing?"":cls(up))+"'>"+(strategyMissing?"—":money(up))+"</td></tr>";
-  }).join("");
-  document.getElementById("strategySummary").innerHTML=summary;
-  document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[
-   r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,
-   r.unrealized_pnl===""?"—":"<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trade quantities.</td></tr>';
-  document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[
-   r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,
-   r.exit_avg_price,r.status,"<span class='"+cls(n(r.realized_pnl_gross))+"'>"+money(n(r.realized_pnl_gross))+"</span>"
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet. Submitted or unfilled orders are not counted as trades.</td></tr>';
-  document.getElementById("history").innerHTML=events.length?events.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No strategy events.</td></tr>';
-  const latest=[...positions.map(p=>p.as_of_utc),...trades.map(t=>t.entry_time)].filter(Boolean).sort().pop();
-  document.getElementById("updated").textContent=latest?"Last report timestamp: "+latest:"No broker reports yet";
- }catch(e){
-  document.getElementById("updated").textContent="Data unavailable";
-  document.getElementById("trades").innerHTML='<tr><td colspan="12">'+esc(e.message)+'</td></tr>';
- }
-}
-load();
-</script></body></html>
-+v.toFixed(2)+'</title></circle>'});
-   }
-   const labelIndexes=[...new Set([0,Math.floor((dates.length-1)/2),dates.length-1])];
-   labelIndexes.forEach(i=>{svg+='<text x="'+x(i)+'" y="'+(H-18)+'" fill="#9aa8c2" font-size="11" text-anchor="middle">'+esc(dates[i])+'</text>'});
-   svg+='</svg><p class="status"><span style="color:#7dd3fc">● ORB</span> &nbsp; <span style="color:#c4b5fd">● VWAP</span> · Gross realized P/L, before fees</p>';
-   chart.innerHTML=svg;
-  }
-  const summary=["ORB","VWAP"].map(strategy=>{
-   const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy);
-   const rp=ts.reduce((s,r)=>s+n(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+n(r.unrealized_pnl),0);
-   const strategyMissing=ps.some(p=>p.unrealized_pnl==="");
-   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+cls(rp)+"'>"+money(rp)+"</td><td class='"+(strategyMissing?"":cls(up))+"'>"+(strategyMissing?"—":money(up))+"</td></tr>";
-  }).join("");
-  document.getElementById("strategySummary").innerHTML=summary;
-  document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[
-   r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,
-   r.unrealized_pnl===""?"—":"<span class='"+cls(n(r.unrealized_pnl))+"'>"+money(n(r.unrealized_pnl))+"</span>",r.as_of_utc
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trade quantities.</td></tr>';
-  document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[
-   r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,
-   r.exit_avg_price,r.status,"<span class='"+cls(n(r.realized_pnl_gross))+"'>"+money(n(r.realized_pnl_gross))+"</span>"
-  ].map(v=>"<td>"+(String(v).startsWith("<span")?v:esc(v))+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet. Submitted or unfilled orders are not counted as trades.</td></tr>';
-  document.getElementById("history").innerHTML=events.length?events.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No strategy events.</td></tr>';
-  const latest=[...positions.map(p=>p.as_of_utc),...trades.map(t=>t.entry_time)].filter(Boolean).sort().pop();
-  document.getElementById("updated").textContent=latest?"Last report timestamp: "+latest:"No broker reports yet";
- }catch(e){
-  document.getElementById("updated").textContent="Data unavailable";
-  document.getElementById("trades").innerHTML='<tr><td colspan="12">'+esc(e.message)+'</td></tr>';
- }
+  const times=[orbAccount.as_of_utc,vwapAccount.as_of_utc].filter(Boolean).sort();document.getElementById("updated").textContent=times.length?"Account snapshot: "+times[times.length-1]:"Waiting for first Alpaca account snapshots";
+ }catch(error){document.getElementById("updated").textContent="Some data unavailable";document.getElementById("performanceChart").innerHTML='<p class="muted">'+esc(error.message)+'</p>'}
 }
 load();
 </script></body></html>
