@@ -30,7 +30,7 @@ Never put API keys, secrets, account identifiers, or other private information i
 
 The workflow is `.github/workflows/orb.yml`.
 
-- It has weekday scheduled runs at 13:00 and 14:00 UTC.
+- It has one weekday scheduled run at 14:00 UTC (9:00 a.m. New York time in winter; 10:00 a.m. during daylight-saving time).
 - You can also start it manually from **Actions → ORB bot and GitHub Pages → Run workflow**.
 
 A manual run executes the paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
