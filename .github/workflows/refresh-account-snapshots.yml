@@ -1,4 +1,4 @@
-name: Refresh public account snapshots
+name: Refresh all dashboard data
 
 on:
   workflow_dispatch:
@@ -13,44 +13,10 @@ permissions:
   id-token: write
 
 jobs:
-  refresh-accounts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Install Alpaca SDK
-        run: pip install alpaca-py
-      - name: Snapshot ORB paper account (read-only)
-        run: python shared/publish_account_snapshot.py --strategy ORB
-        env:
-          ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
-          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_ORB }}
-      - name: Snapshot VWAP paper account (read-only)
-        run: python shared/publish_account_snapshot.py --strategy VWAP
-        env:
-          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
-          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
-      - name: Commit account snapshots
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/orb_account.csv docs/data/vwap_account.csv
-          if ! git diff --cached --quiet; then
-            git commit -m "Refresh public Alpaca account snapshots"
-            git push origin main
-          else
-            echo "Account snapshots unchanged."
-          fi
-
-  deploy-pages:
-    needs: refresh-accounts
-    uses: ./.github/workflows/reusable-deploy-pages.yml
+  refresh-dashboard:
+    uses: ./.github/workflows/reusable-refresh-dashboard.yml
+    secrets: inherit
     permissions:
-      contents: read
+      contents: write
       pages: write
       id-token: write
