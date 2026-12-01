@@ -22,3 +22,4 @@ jobs:
       pages: write
       id-token: write
       packages: read
+      packages: read
