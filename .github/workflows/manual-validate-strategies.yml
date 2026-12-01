@@ -1,5 +1,6 @@
 # Purpose: Run offline syntax, reconciliation, shared-config, and CSV-schema checks only.
-# Manual-only by design; this workflow never contacts Alpaca or submits paper orders.
+# Manual-only by design; uses ghcr.io/barakbd/crondaytrader:latest and never contacts Alpaca
+# or submits paper orders.
 name: manual-validate-strategies
 
 on:
@@ -7,24 +8,33 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
-      - name: Check Python syntax
-        run: python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/reconcile_trades.py shared/publish_account_snapshot.py shared/test_reconcile_trades.py
+          ref: main
+      - name: Log in to GitHub Container Registry
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check Python syntax in the shared image
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+            ghcr.io/barakbd/crondaytrader:latest \\
+            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/reconcile_trades.py shared/publish_account_snapshot.py shared/test_reconcile_trades.py
       - name: Test trade reconciliation calculations (no broker calls)
-        run: python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
-      - name: Install YAML parser
-        run: pip install pyyaml
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+            ghcr.io/barakbd/crondaytrader:latest \\
+            python -m unittest discover -s shared -p 'test_reconcile_trades.py' -v
       - name: Validate shared configuration
         run: |
-          python - <<'PY'
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+            ghcr.io/barakbd/crondaytrader:latest python - <<'PY'
           import yaml
           from pathlib import Path
 
@@ -39,7 +49,8 @@ jobs:
           PY
       - name: Validate report CSV headers
         run: |
-          python - <<'PY'
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+            ghcr.io/barakbd/crondaytrader:latest python - <<'PY'
           import csv
           from pathlib import Path
 
