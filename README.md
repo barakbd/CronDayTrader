@@ -35,9 +35,9 @@ The ORB, VWAP, and read-only dashboard-refresh workflow use the shared image:
 
 `ghcr.io/barakbd/crondaytrader:latest`
 
-The image contains **Python 3.12 and the packages in `requirements.txt` only**. It does not contain application source code or credentials. Each workflow checks out the repository commit it is running and mounts that checkout into the container, so the code stays versioned with the workflow run.
+The image is defined by `container-image/Dockerfile` and contains **Python 3.12 and the packages in `container-image/requirements.txt` only**. It does not contain application source code or credentials. Each workflow checks out the repository commit it is running and mounts that checkout into the container, so the code stays versioned with the workflow run.
 
-The `.github/workflows/build-container-image.yml` workflow builds and publishes the image to GitHub Container Registry when `Dockerfile`, `requirements.txt`, or the image workflow changes on `main`. It publishes both the `latest` tag and a commit-specific `sha-<commit>` tag. You can also start the image build manually from **Actions → build-container-image → Run workflow**.
+The `.github/workflows/build-container-image.yml` workflow builds and publishes the image to GitHub Container Registry when files under `container-image/` or the image workflow change on `main`. It publishes both the `latest` tag and a commit-specific `sha-<commit>` tag. You can also start the image build manually from **Actions → build-container-image → Run workflow**.
 
 Alpaca credentials remain in the `dev` GitHub Actions environment and are passed to containers at runtime; they are never included in the image.
 
@@ -123,13 +123,13 @@ This repository is public, and a GitHub Pages site published from it is public t
 
 ```text
 .github/workflows/build-container-image.yml  Build and publish Python runtime image
+container-image/Dockerfile                     Python 3.12 runtime image definition
+container-image/requirements.txt               Container Python dependencies
 .github/workflows/strategy-orb.yml           ORB paper-trading workflow
 .github/workflows/strategy-vwap.yml          VWAP paper-trading workflow
 .github/workflows/refresh-dashboard-data.yml Shared/manual read-only reports refresh + deploy
 .github/workflows/update-pages-dashboard.yml Shared GitHub Pages deployment
 .github/workflows/manual-validate-strategies.yml Manual offline validation
-Dockerfile                                   Python 3.12 runtime image definition
-requirements.txt                             Container Python dependencies
 strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
 shared/symbols.yml                            Shared symbols and risk configuration
