@@ -7,7 +7,7 @@ concurrency:
   group: cron-daytrader-strategies
   cancel-in-progress: false
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
   packages: read
@@ -18,32 +18,7 @@ jobs:
   vwap:
     uses: ./.github/workflows/run-strategy-vwap.yml
     secrets: inherit
-  publish-events:
-    needs: [orb, vwap]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: "*-events"
-          path: docs/data
-          merge-multiple: true
-      - name: Commit both strategy event logs once
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/orb_events.csv docs/data/vwap_events.csv
-          if ! git diff --cached --quiet; then
-            git commit -m "Update ORB and VWAP strategy events"
-            git push origin main
-          else
-            echo "No strategy event changes."
-          fi
   refresh-dashboard:
-    needs: publish-events
-    if: ${{ always() }}
+    needs: [orb, vwap]
     uses: ./.github/workflows/manual-refresh-dashboard-data.yml
     secrets: inherit

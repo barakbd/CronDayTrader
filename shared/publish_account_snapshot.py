@@ -3,15 +3,16 @@
 Only balances/performance figures and a timestamp are written. No account IDs,
 credentials, positions, or raw broker payloads are persisted.
 """
-import csv
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from alpaca.trading.client import TradingClient
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "docs" / "data"
+sys.path.insert(0, str(ROOT))
+from shared.supabase_store import upsert_dashboard_records
 FIELDS = [
     "strategy", "cash", "equity", "buying_power", "portfolio_value",
     "last_equity", "daily_pnl", "as_of_utc",
@@ -44,13 +45,8 @@ def snapshot(strategy: str) -> None:
         "daily_pnl": f"{equity - last_equity:.2f}",
         "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
-    path = DATA_DIR / f"{strategy.lower()}_account.csv"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=FIELDS)
-        writer.writeheader()
-        writer.writerow(row)
-    print(f"{strategy}: wrote public account balance snapshot (values only)")
+    upsert_dashboard_records("accounts", strategy, [row], "strategy")
+    print(f"{strategy}: synchronized public account snapshot to Supabase")
 
 
 if __name__ == "__main__":

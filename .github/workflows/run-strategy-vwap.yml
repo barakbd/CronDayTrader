@@ -13,12 +13,9 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run VWAP
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -e ALPACA_KEY -e ALPACA_SECRET ghcr.io/barakbd/crondaytrader:latest python strategies/VWAP/bot.py
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -e ALPACA_KEY -e ALPACA_SECRET -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY ghcr.io/barakbd/crondaytrader:latest python strategies/VWAP/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vwap-events
-          path: docs/data/vwap_events.csv
-          if-no-files-found: warn
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
