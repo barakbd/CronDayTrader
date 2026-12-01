@@ -87,6 +87,10 @@ jobs:
             echo "No strategy event changes."
           fi
 
+      - name: Mark the workflow failed if either strategy failed
+        if: ${{ always() && steps.strategies.outcome == 'failure' }}
+        run: exit 1
+
   refresh-dashboard:
     if: ${{ always() }}
     needs: run-strategies
