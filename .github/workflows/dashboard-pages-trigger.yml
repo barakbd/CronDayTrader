@@ -1,0 +1,15 @@
+name: dashboard-pages-trigger
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '!docs/data/**'
+      - '.github/workflows/dashboard-pages-trigger.yml'
+jobs:
+  deploy:
+    uses: ./.github/workflows/manual-update-pages-dashboard.yml

@@ -1,34 +1,23 @@
-# Purpose: Refresh both strategies' broker-reconciled reports and account snapshots, commit CSVs,
-# then deploy Pages via update-pages-dashboard.yml. Called by strategy-orb.yml and strategy-vwap.yml;
-# workflow_dispatch provides a read-only manual refresh without running either trading strategy.
-name: refresh-dashboard-data
-
+name: manual-refresh-dashboard-data
 on:
   workflow_call:
   workflow_dispatch:
-
-# Serialize a direct manual refresh with the strategy workflows. Reusable calls use a
-# per-run group so they do not contend with the calling strategy workflow's lock.
 concurrency:
-  group: ${{ github.workflow == 'refresh-dashboard-data' && 'cron-daytrader-strategies' || format('dashboard-refresh-{0}', github.run_id) }}
+  group: ${{ github.workflow == 'manual-refresh-dashboard-data' && 'cron-daytrader-strategies' || format('dashboard-refresh-{0}', github.run_id) }}
   cancel-in-progress: false
-
 permissions:
   contents: write
   pages: write
   id-token: write
   packages: read
-
 jobs:
   refresh-dashboard-data:
     environment: dev
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-      - name: Log in to GitHub Container Registry
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
         run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,21 +36,15 @@ jobs:
           ALPACA_SECRET_ORB: ${{ secrets.ALPACA_SECRET_ORB }}
           ALPACA_KEY_VWAP: ${{ secrets.ALPACA_KEY_VWAP }}
           ALPACA_SECRET_VWAP: ${{ secrets.ALPACA_SECRET_VWAP }}
-      - name: Commit all dashboard reports
+      - name: Commit dashboard reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/data/*.csv
-          if ! git diff --cached --quiet; then
-            git commit -m "Refresh all dashboard reports"
-            git push origin main
-          else
-            echo "Dashboard reports unchanged."
-          fi
-
+          if ! git diff --cached --quiet; then git commit -m "Refresh all dashboard reports"; git push origin main; fi
   deploy-pages:
     needs: refresh-dashboard-data
-    uses: ./.github/workflows/update-pages-dashboard.yml
+    uses: ./.github/workflows/manual-update-pages-dashboard.yml
     permissions:
       contents: read
       pages: write

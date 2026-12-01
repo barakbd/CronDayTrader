@@ -1,0 +1,24 @@
+name: run-strategy-vwap
+on:
+  workflow_call:
+jobs:
+  run:
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run VWAP
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace -e ALPACA_KEY -e ALPACA_SECRET ghcr.io/barakbd/crondaytrader:latest python strategies/VWAP/bot.py
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET_VWAP }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vwap-events
+          path: docs/data/vwap_events.csv
+          if-no-files-found: warn
