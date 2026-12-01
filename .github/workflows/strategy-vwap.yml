@@ -32,10 +32,10 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run VWAP paper strategy in the shared Python image
         run: |
-          docker run --rm \\
-            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
-            -e ALPACA_KEY -e ALPACA_SECRET \\
-            ghcr.io/barakbd/crondaytrader:latest \\
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            -e ALPACA_KEY -e ALPACA_SECRET \
+            ghcr.io/barakbd/crondaytrader:latest \
             python strategies/VWAP/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
