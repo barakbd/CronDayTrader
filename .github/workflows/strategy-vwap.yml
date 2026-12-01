@@ -14,10 +14,15 @@ concurrency:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
   packages: read
 
 jobs:
   run-strategy:
+    permissions:
+      contents: write
+      packages: read
     environment: dev
     runs-on: ubuntu-latest
     timeout-minutes: 30
