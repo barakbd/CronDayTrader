@@ -4,6 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
+LABEL org.opencontainers.image.source="https://github.com/barakbd/CronDayTrader"
+
 WORKDIR /opt/crondaytrader
 
 COPY requirements.txt .
