@@ -23,7 +23,7 @@ jobs:
         run: |
           test -n "$SUPABASE_URL" || { echo "Missing Actions variable SUPABASE_URL"; exit 1; }
           test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "Missing Actions variable SUPABASE_PUBLISHABLE_KEY"; exit 1; }
-          printf 'window.SUPABASE_CONFIG = { url: "%s", publishableKey: "%s" };\\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > docs/supabase-config.js
+          printf 'window.SUPABASE_CONFIG = { url: "%s", publishableKey: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > docs/supabase-config.js
       - uses: actions/configure-pages@v6
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

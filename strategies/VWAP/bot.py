@@ -4,8 +4,8 @@ Wait for price to stretch from session VWAP, then turn back toward VWAP
 while remaining on the stretched side. The target is VWAP; stop is beyond
 the recent swing extreme. Paper trading only.
 """
-import csv
 import os
+import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -20,6 +20,8 @@ from signals import classify_signal, valid_bracket
 
 NY = ZoneInfo("America/New_York")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, ROOT)
+from shared.supabase_store import insert_strategy_event
 with open(os.path.join(ROOT, "shared", "symbols.yml"), encoding="utf-8") as f:
     CFG = yaml.safe_load(f)
 
@@ -31,20 +33,18 @@ DEVIATION_PCT = float(CFG.get("vwap_deviation_pct", 0.003))
 KEY, SECRET = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
 trading = TradingClient(KEY, SECRET, paper=True)
 data = StockHistoricalDataClient(KEY, SECRET)
-LOG = os.path.join(ROOT, "docs", "data", "vwap_events.csv")
-FIELDS = ["strategy","timestamp_ny","date","symbol","event","side","qty","entry","stop","target","note"]
-
 def log(symbol, event, side="", qty="", entry="", stop="", target="", note=""):
-    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    """Persist a strategy decision event directly to Supabase."""
     now = datetime.now(NY)
     row = dict(strategy="VWAP", timestamp_ny=now.isoformat(timespec="seconds"),
                date=now.strftime("%Y-%m-%d"), symbol=symbol, event=event, side=side,
-               qty=qty, entry=entry, stop=stop, target=target, note=note)
-    new = not os.path.exists(LOG) or os.path.getsize(LOG) == 0
-    with open(LOG, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        if new: w.writeheader()
-        w.writerow(row)
+               qty=qty or None, entry=entry or None, stop=stop or None,
+               target=target or None, note=note)
+    try:
+        event_id = insert_strategy_event(row)
+        print(f"Supabase strategy event saved: {event_id} ({event}, {symbol})")
+    except Exception as exc:
+        print(f"WARNING: strategy event was not persisted ({type(exc).__name__}): {exc}")
 
 def get_session_bars(symbol, start, end):
     req = StockBarsRequest(symbol_or_symbols=symbol, timeframe=TimeFrame.Minute,
@@ -114,7 +114,7 @@ def main():
             stop_loss=StopLossRequest(stop_price=round(stop, 2))))
         log(symbol, "order_placed", side, qty, f"{entry:.2f}", f"{stop:.2f}", f"{target:.2f}",
             f"VWAP reversion; session VWAP {current_vwap:.2f}")
-    print(f"VWAP scan complete. Events: {LOG}")
+    print("VWAP scan complete. Decision events were sent directly to Supabase when configured.")
 
 if __name__ == "__main__":
     main()
