@@ -47,9 +47,9 @@ The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is a
 
 ## Running strategies
 
-The scheduled workflow is `.github/workflows/strategy-pair.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Each strategy receives its own Alpaca paper-account credentials. Both event CSVs are committed together, and the dashboard refresh runs afterward.
+The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Each strategy receives its own Alpaca paper-account credentials. Both event CSVs are committed together, and the dashboard refresh runs afterward.
 
-You can also start the pair manually from **Actions → strategy-pair → Run workflow**. The individual `.github/workflows/strategy-orb.yml` and `.github/workflows/strategy-vwap.yml` workflows remain available for manual, single-strategy runs.
+You can also start the pair manually from **Actions → cron-strategy-all → Run workflow**. The individual `.github/workflows/manual-strategy-orb.yml` and `.github/workflows/manual-strategy-vwap.yml` workflows remain available for manual, single-strategy runs.
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
@@ -64,7 +64,7 @@ Each strategy has four CSV reports under `docs/data/`:
 - `orb_positions.csv` / `vwap_positions.csv`: remaining quantities for open strategy-tagged trades, marked to the latest IEX trade price.
 - `orb_account.csv` / `vwap_account.csv`: public numeric snapshots of cash, equity, buying power, portfolio value, prior equity, daily P/L, and snapshot time. No account ID or credentials are written.
 
-New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports for both strategies are refreshed by the read-only `refresh-dashboard-data.yml` workflow after every strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
+New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports for both strategies are refreshed by the read-only `manual-refresh-dashboard-data.yml` workflow after every strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## TODO: Make ORB-versus-VWAP comparisons rigorous
 
@@ -85,7 +85,7 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. To refresh all dashboard data without running either trading strategy, open **Actions → refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts, commits the reports, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `update-pages-dashboard.yml`.
+4. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts, commits the reports, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
 
 After the first successful deployment, the dashboard should be available at:
 
@@ -95,7 +95,7 @@ If the Pages URL does not load, check the latest **strategy-pair** run in the Ac
 
 ## Dashboard and report data
 
-The dashboard displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Exact numeric paper-account balances are intentionally published at the user's direction. Both account snapshots refresh after every strategy workflow run, or on demand through the manual **refresh-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy event counts may include synthetic demo rows; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
+The dashboard displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Exact numeric paper-account balances are intentionally published at the user's direction. Both account snapshots refresh after every strategy workflow run, or on demand through the manual **manual-refresh-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy event counts may include synthetic demo rows; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
 
 ## Dashboard layout preview
 
@@ -134,11 +134,11 @@ This repository is public, and a GitHub Pages site published from it is public t
 .github/workflows/build-container-image.yml  Build and publish Python runtime image
 container-image/Dockerfile                     Python 3.12 runtime image definition
 container-image/requirements.txt               Container Python dependencies
-.github/workflows/strategy-pair.yml           Scheduled parallel ORB + VWAP workflow
-.github/workflows/strategy-orb.yml            Manual ORB paper-trading workflow
-.github/workflows/strategy-vwap.yml           Manual VWAP paper-trading workflow
-.github/workflows/refresh-dashboard-data.yml  Shared/manual read-only reports refresh + deploy
-.github/workflows/update-pages-dashboard.yml  Shared GitHub Pages deployment
+.github/workflows/cron-strategy-all.yml           Scheduled parallel ORB + VWAP workflow
+.github/workflows/manual-strategy-orb.yml            Manual ORB paper-trading workflow
+.github/workflows/manual-strategy-vwap.yml           Manual VWAP paper-trading workflow
+.github/workflows/manual-refresh-dashboard-data.yml  Shared/manual read-only reports refresh + deploy
+.github/workflows/manual-update-pages-dashboard.yml  Shared GitHub Pages deployment
 .github/workflows/manual-validate-strategies.yml Manual offline validation
 strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy

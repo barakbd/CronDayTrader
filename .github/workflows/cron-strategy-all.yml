@@ -1,4 +1,4 @@
-name: strategy-pair
+name: cron-strategy-all
 on:
   schedule:
     - cron: '0 15 * * 1-5'
