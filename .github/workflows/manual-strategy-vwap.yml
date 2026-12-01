@@ -1,0 +1,25 @@
+name: manual-strategy-vwap
+on:
+  workflow_dispatch:
+  workflow_call:
+jobs:
+  run:
+    uses: ./.github/workflows/run-strategy-vwap.yml
+    secrets: inherit
+  publish:
+    needs: run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vwap-events
+          path: docs/data
+      - name: Commit VWAP events
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/vwap_events.csv
+          if ! git diff --cached --quiet; then git commit -m "Update VWAP strategy events"; git push; fi
