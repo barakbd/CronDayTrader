@@ -11,6 +11,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  packages: read
 
 jobs:
   refresh-dashboard:
@@ -20,3 +21,4 @@ jobs:
       contents: write
       pages: write
       id-token: write
+      packages: read
