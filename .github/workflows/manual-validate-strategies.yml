@@ -1,3 +1,5 @@
+# Purpose: Run offline syntax, reconciliation, shared-config, and CSV-schema checks only.
+# Manual-only by design; this workflow never contacts Alpaca or submits paper orders.
 name: manual-validate-strategies
 
 on:
