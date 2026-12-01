@@ -1,3 +1,5 @@
+# Purpose: Run the scheduled/manual ORB paper-trading strategy, commit its event log,
+# then call refresh-dashboard-data.yml to reconcile both accounts and publish the dashboard.
 name: strategy-orb
 
 on:
@@ -12,8 +14,6 @@ concurrency:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
   packages: read
 
 jobs:
@@ -54,7 +54,7 @@ jobs:
   refresh-dashboard:
     if: ${{ always() }}
     needs: run-strategy
-    uses: ./.github/workflows/reusable-refresh-all-dashboard-data.yml
+    uses: ./.github/workflows/refresh-dashboard-data.yml
     secrets: inherit
     permissions:
       contents: write
