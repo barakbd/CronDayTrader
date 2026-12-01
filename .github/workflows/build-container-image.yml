@@ -1,3 +1,5 @@
+# Purpose: Build and publish the Python 3.12 runtime/dependency image to GHCR when its
+# Dockerfile, requirements, or this workflow changes. Consumed by strategy and refresh workflows.
 name: build-container-image
 
 on:
