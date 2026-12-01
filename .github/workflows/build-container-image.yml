@@ -1,0 +1,37 @@
+name: build-container-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - '.github/workflows/build-container-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish Python runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/barakbd/crondaytrader:latest
+            ghcr.io/barakbd/crondaytrader:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/barakbd/CronDayTrader
+            org.opencontainers.image.revision=${{ github.sha }}
