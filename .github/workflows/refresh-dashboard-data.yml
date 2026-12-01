@@ -7,6 +7,12 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# Serialize a direct manual refresh with the strategy workflows. Reusable calls use a
+# per-run group so they do not contend with the calling strategy workflow's lock.
+concurrency:
+  group: ${{ github.workflow == 'refresh-dashboard-data' && 'cron-daytrader-strategies' || format('dashboard-refresh-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pages: write
