@@ -23,3 +23,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/data/orb_events.csv
           if ! git diff --cached --quiet; then git commit -m "Update ORB strategy events"; git push; fi
+
+  refresh-dashboard:
+    needs: publish
+    uses: ./.github/workflows/manual-refresh-dashboard-data.yml
+    secrets: inherit
