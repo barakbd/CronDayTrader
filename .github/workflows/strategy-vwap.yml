@@ -1,11 +1,7 @@
-# Purpose: Run the scheduled/manual VWAP paper-trading strategy, commit its event log,
-# then call refresh-dashboard-data.yml to reconcile both accounts and publish the dashboard.
+# Purpose: Manual-only VWAP paper-trading run. The scheduled parallel run is strategy-pair.yml.
 name: strategy-vwap
 
 on:
-  schedule:
-    # 10:00 a.m. New York in winter; 11:00 a.m. during daylight time.
-    - cron: '0 15 * * 1-5'
   workflow_dispatch:
 
 concurrency:
@@ -36,10 +32,10 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run VWAP paper strategy in the shared Python image
         run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
-            -e ALPACA_KEY -e ALPACA_SECRET \
-            ghcr.io/barakbd/crondaytrader:latest \
+          docker run --rm \\
+            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+            -e ALPACA_KEY -e ALPACA_SECRET \\
+            ghcr.io/barakbd/crondaytrader:latest \\
             python strategies/VWAP/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_VWAP }}
