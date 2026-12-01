@@ -53,13 +53,13 @@ You can also start the pair manually from **Actions → cron-strategy-all → Ru
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
-### CSV directory and format
+### Supabase data model
 
-Reports live under **`docs/data/`**, not `shared/`. The `shared/` directory is reserved for configuration used by multiple strategies (such as the symbol universe and risk settings).
+The `shared/` directory contains reusable strategy and reporting code. Runtime event and dashboard records are stored in Supabase rather than committed CSV files.
 
 Strategy decisions are stored in Supabase table `strategy_events`; Alpaca-derived trade, position, and account records are stored separately in `dashboard_records`. The browser reads these records directly using the Supabase publishable key. Bots and synchronization jobs write using the server-side `SUPABASE_SERVICE_ROLE_KEY`; that key is never included in Pages or browser JavaScript. Run `supabase/schema.sql` once in the Supabase SQL Editor to create the tables and public read-only policies.
 
-New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports for both strategies are refreshed by the read-only `manual-refresh-dashboard-data.yml` workflow after every strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
+New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. The read-only `manual-refresh-dashboard-data.yml` workflow retrieves broker order history and latest market marks, then upserts trade and position records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## TODO: Make ORB-versus-VWAP comparisons rigorous
 
@@ -90,7 +90,7 @@ If the Pages URL does not load, check the latest **strategy-pair** run in the Ac
 
 ## Dashboard and report data
 
-The dashboard reads directly from Supabase and displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Exact numeric paper-account balances are intentionally published at the user's direction. Both account snapshots refresh after every strategy workflow run, or on demand through the manual **manual-refresh-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy decision events are stored separately from broker-confirmed trade records; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
+The dashboard reads directly from Supabase and displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures and strategy events are public because the dashboard and repository are public. Exact numeric paper-account balances are intentionally published at the user's direction. Both account snapshots refresh after every strategy workflow run, or on demand through the manual **manual-refresh-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy decision events are stored separately from broker-confirmed trade records; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
 
 ## Dashboard layout preview
 
