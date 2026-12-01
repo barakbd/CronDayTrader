@@ -122,26 +122,20 @@ This repository is public, and a GitHub Pages site published from it is public t
 ## Project layout
 
 ```text
-.github/workflows/build-container-image.yml  Build and publish Python runtime image\nDockerfile                    Python 3.12 runtime image definition\nrequirements.txt              Container Python dependencies\n.github/workflows/strategy-orb.yml     ORB strategy workflow
-.github/workflows/strategy-vwap.yml    VWAP strategy workflow
-.github/workflows/reusable-refresh-all-dashboard-data.yml Shared all-reports/account refresh
-.github/workflows/update-pages-dashboard.yml   Shared Pages deployment implementation
-.github/workflows/manual-validate-strategies.yml     Manual safe validation workflow
-.github/workflows/publish-dashboard.yml      Automatic/manual Pages deployment
-.github/workflows/manual-refresh-all-dashboard-data.yml Manual read-only full dashboard refresh
-strategies/ORB/bot.py        ORB paper-trading strategy
-strategies/VWAP/bot.py       VWAP mean-reversion paper strategy
-shared/symbols.yml           Shared symbols and risk configuration
-docs/index.html               Dashboard
-shared/reconcile_trades.py    Read-only broker fill/position reconciliation
-shared/publish_account_snapshot.py Read-only public account balance snapshot
-shared/test_reconcile_trades.py Reconciliation unit tests
-docs/data/orb_events.csv      ORB strategy events
-docs/data/vwap_events.csv     VWAP strategy events
-docs/data/orb_trades.csv      ORB filled-trade ledger
-docs/data/vwap_trades.csv     VWAP filled-trade ledger
-docs/data/orb_positions.csv   ORB open positions
-docs/data/vwap_positions.csv  VWAP open positions
-docs/data/orb_account.csv     ORB public account snapshot
-docs/data/vwap_account.csv    VWAP public account snapshot
+.github/workflows/build-container-image.yml  Build and publish Python runtime image
+.github/workflows/strategy-orb.yml           ORB paper-trading workflow
+.github/workflows/strategy-vwap.yml          VWAP paper-trading workflow
+.github/workflows/refresh-dashboard-data.yml Shared/manual read-only reports refresh + deploy
+.github/workflows/update-pages-dashboard.yml Shared GitHub Pages deployment
+.github/workflows/manual-validate-strategies.yml Manual offline validation
+Dockerfile                                   Python 3.12 runtime image definition
+requirements.txt                             Container Python dependencies
+strategies/ORB/bot.py                        ORB paper-trading strategy
+strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
+shared/symbols.yml                            Shared symbols and risk configuration
+shared/reconcile_trades.py                   Read-only broker fill/position reconciliation
+shared/publish_account_snapshot.py           Read-only public account balance snapshot
+shared/test_reconcile_trades.py              Reconciliation unit tests
+docs/index.html                              Dashboard
+docs/data/                                   Strategy events, trades, positions, account snapshots
 ```
