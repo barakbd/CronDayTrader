@@ -1,0 +1,11 @@
+name: dashboard-pages-trigger
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '!docs/data/**'
+      - '.github/workflows/dashboard-pages-trigger.yml'
+jobs:
+  deploy:
+    uses: ./.github/workflows/manual-update-pages-dashboard.yml
