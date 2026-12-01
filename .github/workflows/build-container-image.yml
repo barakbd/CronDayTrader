@@ -1,5 +1,6 @@
 # Purpose: Build and publish the Python 3.12 runtime/dependency image to GHCR when its
-# Dockerfile, requirements, or this workflow changes. Its image is used by strategy-orb.yml,\n# strategy-vwap.yml, and refresh-dashboard-data.yml.
+# Dockerfile, requirements, or this workflow changes. Its image is used by strategy-orb.yml,
+# strategy-vwap.yml, and refresh-dashboard-data.yml.
 name: build-container-image
 
 on:
