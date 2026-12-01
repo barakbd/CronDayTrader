@@ -1,4 +1,9 @@
 name: manual-strategy-orb
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  packages: read
 on:
   workflow_dispatch:
   workflow_call:
