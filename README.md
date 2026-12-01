@@ -23,7 +23,7 @@ Add these secrets to the **`dev` GitHub Actions environment** under **Settings �
 | `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
 | `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
 
-The strategy and reusable data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh.
+The strategy and data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh.
 
 **Google Drive is not used.** No Google Drive credentials or folder ID are required.
 
@@ -31,7 +31,7 @@ Never put API keys, secrets, account identifiers, or raw broker responses in sou
 
 ## Shared Python container
 
-The ORB, VWAP, and read-only dashboard-refresh workflows use the shared image:
+The ORB, VWAP, and read-only dashboard-refresh workflow use the shared image:
 
 `ghcr.io/barakbd/crondaytrader:latest`
 
@@ -54,7 +54,7 @@ The workflow is `.github/workflows/strategy-orb.yml`.
 
 A manual run executes the paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
-The bot records ORB strategy events in `docs/data/orb_events.csv`. After the strategy finishes, the shared read-only dashboard refresh reconciles fills and open positions for **both** strategies, snapshots **both** Alpaca paper accounts, commits all dashboard CSVs, and deploys `docs/` to GitHub Pages. The refresh is called even if the strategy job fails, so the dashboard can still receive fresh broker data.
+The bot records ORB strategy events in `docs/data/orb_events.csv`. After the strategy finishes, `.github/workflows/refresh-dashboard-data.yml` reconciles fills and open positions for **both** strategies, snapshots **both** Alpaca paper accounts, commits all dashboard CSVs, and deploys `docs/` through `.github/workflows/update-pages-dashboard.yml`. The refresh is called even if the strategy job fails, so the dashboard can still receive fresh broker data. VWAP follows the same pattern from `.github/workflows/strategy-vwap.yml`.
 
 ### CSV directory and format
 
@@ -67,7 +67,7 @@ Each strategy has four CSV reports under `docs/data/`:
 - `orb_positions.csv` / `vwap_positions.csv`: remaining quantities for open strategy-tagged trades, marked to the latest IEX trade price.
 - `orb_account.csv` / `vwap_account.csv`: public numeric snapshots of cash, equity, buying power, portfolio value, prior equity, daily P/L, and snapshot time. No account ID or credentials are written.
 
-New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports for both strategies are refreshed by the shared read-only Alpaca reconciliation workflow after every strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
+New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. Trade and position reports for both strategies are refreshed by the read-only `refresh-dashboard-data.yml` workflow after every strategy run. Realized P/L is calculated from actual reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## GitHub Pages setup (one-time)
 
@@ -76,7 +76,7 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-all-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts, commits the reports, and deploys Pages; it never submits orders. The ORB and VWAP workflows call the same shared refresh automatically after their strategy jobs. Use **Actions → publish-dashboard → Run workflow** only to redeploy the existing `docs/` files without contacting Alpaca.
+4. To refresh all dashboard data without running either trading strategy, open **Actions → refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts, commits the reports, and deploys Pages; it never submits orders. The ORB and VWAP workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `update-pages-dashboard.yml`.
 
 After the first successful deployment, the dashboard should be available at:
 
@@ -86,7 +86,7 @@ If the Pages URL does not load, check the latest **strategy-orb** run in the Act
 
 ## Dashboard and report data
 
-The dashboard displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Both account snapshots refresh after every strategy workflow run, or on demand through the manual-only **manual-refresh-all-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy event counts may include synthetic demo rows; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
+The dashboard displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures are public because the dashboard and repository are public. Both account snapshots refresh after every strategy workflow run, or on demand through the manual **refresh-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy event counts may include synthetic demo rows; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
 
 ## Dashboard layout preview
 
