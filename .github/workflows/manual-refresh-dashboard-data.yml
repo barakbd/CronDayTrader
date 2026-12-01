@@ -1,0 +1,51 @@
+name: manual-refresh-dashboard-data
+on:
+  workflow_call:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow == 'manual-refresh-dashboard-data' && 'cron-daytrader-strategies' || format('dashboard-refresh-{0}', github.run_id) }}
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  packages: read
+jobs:
+  refresh-dashboard-data:
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Reconcile and snapshot both paper accounts (read-only)
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            -e ALPACA_KEY_ORB -e ALPACA_SECRET_ORB -e ALPACA_KEY_VWAP -e ALPACA_SECRET_VWAP \
+            ghcr.io/barakbd/crondaytrader:latest sh -euc '
+              ALPACA_KEY="$ALPACA_KEY_ORB" ALPACA_SECRET="$ALPACA_SECRET_ORB" python shared/reconcile_trades.py --strategy ORB
+              ALPACA_KEY="$ALPACA_KEY_VWAP" ALPACA_SECRET="$ALPACA_SECRET_VWAP" python shared/reconcile_trades.py --strategy VWAP
+              ALPACA_KEY="$ALPACA_KEY_ORB" ALPACA_SECRET="$ALPACA_SECRET_ORB" python shared/publish_account_snapshot.py --strategy ORB
+              ALPACA_KEY="$ALPACA_KEY_VWAP" ALPACA_SECRET="$ALPACA_SECRET_VWAP" python shared/publish_account_snapshot.py --strategy VWAP
+            '
+        env:
+          ALPACA_KEY_ORB: ${{ secrets.ALPACA_KEY_ORB }}
+          ALPACA_SECRET_ORB: ${{ secrets.ALPACA_SECRET_ORB }}
+          ALPACA_KEY_VWAP: ${{ secrets.ALPACA_KEY_VWAP }}
+          ALPACA_SECRET_VWAP: ${{ secrets.ALPACA_SECRET_VWAP }}
+      - name: Commit dashboard reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/*.csv
+          if ! git diff --cached --quiet; then git commit -m "Refresh all dashboard reports"; git push origin main; fi
+  deploy-pages:
+    needs: refresh-dashboard-data
+    uses: ./.github/workflows/manual-update-pages-dashboard.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
