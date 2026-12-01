@@ -1,11 +1,7 @@
-# Purpose: Run the scheduled/manual ORB paper-trading strategy, commit its event log,
-# then call refresh-dashboard-data.yml to reconcile both accounts and publish the dashboard.
+# Purpose: Manual-only ORB paper-trading run. The scheduled parallel run is strategy-pair.yml.
 name: strategy-orb
 
 on:
-  schedule:
-    # 9:00 a.m. New York in winter; 10:00 a.m. during daylight time.
-    - cron: '0 14 * * 1-5'
   workflow_dispatch:
 
 concurrency:
@@ -36,10 +32,10 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run ORB paper strategy in the shared Python image
         run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
-            -e ALPACA_KEY -e ALPACA_SECRET \
-            ghcr.io/barakbd/crondaytrader:latest \
+          docker run --rm \\
+            -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+            -e ALPACA_KEY -e ALPACA_SECRET \\
+            ghcr.io/barakbd/crondaytrader:latest \\
             python strategies/ORB/bot.py
         env:
           ALPACA_KEY: ${{ secrets.ALPACA_KEY_ORB }}
