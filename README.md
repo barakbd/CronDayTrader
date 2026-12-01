@@ -29,6 +29,18 @@ The strategy and reusable data-refresh jobs select the `dev` environment and map
 
 Never put API keys, secrets, account identifiers, or raw broker responses in source files, commits, CSV reports, or the public dashboard. The dashboard intentionally publishes numeric paper-account snapshots (cash, equity, buying power, portfolio value, daily P/L) for both strategies; these exact financial figures are public.
 
+## Shared Python container
+
+The ORB, VWAP, and read-only dashboard-refresh workflows use the shared image:
+
+`ghcr.io/barakbd/crondaytrader:latest`
+
+The image contains **Python 3.12 and the packages in `requirements.txt` only**. It does not contain application source code or credentials. Each workflow checks out the repository commit it is running and mounts that checkout into the container, so the code stays versioned with the workflow run.
+
+The `.github/workflows/build-container-image.yml` workflow builds and publishes the image to GitHub Container Registry when `Dockerfile`, `requirements.txt`, or the image workflow changes on `main`. It publishes both the `latest` tag and a commit-specific `sha-<commit>` tag. You can also start the image build manually from **Actions → build-container-image → Run workflow**.
+
+Alpaca credentials remain in the `dev` GitHub Actions environment and are passed to containers at runtime; they are never included in the image.
+
 ## Manual strategy validation
 
 The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
@@ -110,7 +122,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 ## Project layout
 
 ```text
-.github/workflows/strategy-orb.yml     ORB strategy workflow
+.github/workflows/build-container-image.yml  Build and publish Python runtime image\nDockerfile                    Python 3.12 runtime image definition\nrequirements.txt              Container Python dependencies\n.github/workflows/strategy-orb.yml     ORB strategy workflow
 .github/workflows/strategy-vwap.yml    VWAP strategy workflow
 .github/workflows/reusable-refresh-all-dashboard-data.yml Shared all-reports/account refresh
 .github/workflows/update-pages-dashboard.yml   Shared Pages deployment implementation
