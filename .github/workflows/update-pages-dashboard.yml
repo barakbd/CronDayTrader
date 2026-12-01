@@ -1,7 +1,15 @@
+# Purpose: Deploy the static dashboard to GitHub Pages. Called by refresh-dashboard-data.yml
+# after data refreshes; also deploys static docs/ changes, excluding docs/data/ CSV updates.
 name: update-pages-dashboard
 
 on:
   workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '!docs/data/**'
+      - '.github/workflows/update-pages-dashboard.yml'
 
 permissions:
   contents: read
