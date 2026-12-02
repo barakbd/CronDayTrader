@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from reconcile_trades import order_trade_row, build_position_rows
+from alpaca_to_supabase import order_trade_row, build_position_rows
 
 
 def order(strategy, side, legs):

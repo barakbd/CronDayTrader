@@ -23,19 +23,19 @@ Add these secrets to the **`dev` GitHub Actions environment** under **Settings �
 | `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
 | `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
 
-The strategy and data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh. Add the following Supabase settings to the same **`dev` environment**: variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus secret `SUPABASE_SERVICE_ROLE_KEY`. The publishable key is intentionally public and is embedded in the Pages JavaScript; the service-role key is server-side only. The Pages workflow reads the two variables in a separate `dev`-environment job, then deploys through the `github-pages` environment.
+The strategy and data-sync jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh. Add the following Supabase settings to the same **`dev` environment**: variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus secret `SUPABASE_SERVICE_ROLE_KEY`. The publishable key is intentionally public and is embedded in the Pages JavaScript; the service-role key is server-side only. The Pages workflow reads the two variables in a separate `dev`-environment job, then deploys through the `github-pages` environment.
 
 **Google Drive is not used.** No Google Drive credentials or folder ID are required.
 
-Never put API keys, secrets, account identifiers, or raw broker responses in source files, commits, CSV reports, or the public dashboard. The dashboard intentionally publishes numeric paper-account snapshots (cash, equity, buying power, portfolio value, daily P/L) for both strategies; these exact financial figures are public.
+Never put API keys, secrets, account identifiers, or raw broker responses in source files, commits, or the public dashboard. The dashboard intentionally publishes numeric paper-account snapshots (cash, equity, buying power, portfolio value, daily P/L) for both strategies; these exact financial figures are public.
 
 ## Shared Python container
 
-The ORB, VWAP, and read-only dashboard-refresh workflow use the shared image:
+The ORB, VWAP, and read-only Alpaca-to-Supabase sync workflow use the shared image:
 
 `ghcr.io/barakbd/crondaytrader:latest`
 
-The image is defined by `container-image/Dockerfile` and contains **Python 3.12 and the packages in `container-image/requirements.txt` only**. It does not contain application source code or credentials. Each workflow checks out the repository commit it is running and mounts that checkout into the container, so the code stays versioned with the workflow run.
+The image is defined by `container-image/Dockerfile` and contains **Python 3.12 and the pinned packages in `container-image/requirements.txt`**, including `supabase==2.34.1`. It does not contain application source code or credentials. Each workflow checks out the repository commit it is running and mounts that checkout into the container, so the code stays versioned with the workflow run.
 
 The `.github/workflows/build-container-image.yml` workflow builds and publishes the image to GitHub Container Registry when files under `container-image/` or the image workflow change on `main`. It publishes both the `latest` tag and a commit-specific `sha-<commit>` tag. You can also start the image build manually from **Actions → build-container-image → Run workflow**.
 
@@ -43,23 +43,23 @@ Alpaca credentials remain in the `dev` GitHub Actions environment and are passed
 
 ## Manual strategy validation
 
-The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, and the shared symbols/risk configuration. It does not depend on generated CSV files or contact Alpaca. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
 
 ## Running strategies
 
-The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Both calls use the shared `.github/workflows/manual-strategy.yml` implementation, which selects the correct Alpaca paper-account credentials based on the `strategy` input. Each bot writes decision events directly to Supabase during execution. The cron workflow performs one dashboard refresh after both strategies finish; generated reports are no longer committed to the repository.
+The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Both calls use the shared `.github/workflows/manual-strategy.yml` implementation, which selects the correct Alpaca paper-account credentials based on the `strategy` input. Each bot writes decision events directly to Supabase during execution. The cron workflow performs one Alpaca-to-Supabase sync after both strategy jobs finish (even if one strategy job fails, unless the run is cancelled); generated reports are no longer committed to the repository.
 
-For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB` or `VWAP`. A direct manual run refreshes the dashboard after the strategy completes. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so the dashboard is refreshed only once after both finish.
+For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB` or `VWAP`. A direct manual run synchronizes Alpaca data to Supabase after the strategy completes; the dashboard reads the updated data directly. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so Alpaca data is synchronized only once after both finish.
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
 ### Supabase data model
 
-The `shared/` directory contains reusable strategy and reporting code. Runtime event and dashboard records are stored in Supabase rather than committed CSV files.
+The `shared/` directory contains reusable strategy and reporting code. Runtime event and dashboard records are stored in Supabase rather than committed CSV files. The shared `supabase_store.py` uses the official Supabase Python SDK; the SDK is installed in the shared Docker image used by strategy and sync workflows.
 
 Strategy decisions are stored in Supabase table `strategy_events`; Alpaca-derived trade, position, and account records are stored separately in `dashboard_records`. The browser reads these records directly using the Supabase publishable key. Bots and synchronization jobs write using the server-side `SUPABASE_SERVICE_ROLE_KEY`; that key is never included in Pages or browser JavaScript. Run `supabase/schema.sql` once in the Supabase SQL Editor to create the tables and public read-only policies.
 
-New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. The read-only `manual-refresh-dashboard-data.yml` workflow retrieves broker order history and latest market marks, then upserts trade and position records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
+New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. The read-only `manual-sync-alpaca-to-supabase.yml` workflow runs the reconciliation and account-snapshot scripts in the shared Docker image. It retrieves broker order history and latest market marks, then upserts trade, position, and account records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## TODO: Make ORB-versus-VWAP comparisons rigorous
 
@@ -80,7 +80,7 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as variables, and `SUPABASE_SERVICE_ROLE_KEY` as a secret, in the `dev` Actions environment. Run `supabase/schema.sql` in the Supabase SQL Editor. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts into Supabase, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
+4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as variables, and `SUPABASE_SERVICE_ROLE_KEY` as a secret, in the `dev` Actions environment. Run `supabase/schema.sql` in the Supabase SQL Editor. To synchronize Alpaca data without running either trading strategy, open **Actions → manual-sync-alpaca-to-supabase → Run workflow**. This workflow reconciles both strategy ledgers and snapshots both accounts into Supabase using the shared Docker image; it never submits orders and does not redeploy Pages because the dashboard reads Supabase directly. The `cron-strategy-all` workflow calls the same sync workflow once after both strategy jobs complete. The root-level `index.html` dashboard deploys automatically through `dashboard-pages-trigger.yml` and `manual-update-pages-dashboard.yml`; deployment stages only the dashboard HTML and generated browser configuration, not repository source files.
 
 After the first successful deployment, the dashboard should be available at:
 
@@ -90,7 +90,7 @@ If the Pages URL does not load, check the latest **cron-strategy-all** run in th
 
 ## Dashboard and report data
 
-The dashboard reads directly from Supabase and displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures and strategy events are public because the dashboard and repository are public. Exact numeric paper-account balances are intentionally published at the user's direction. Both account snapshots refresh after every strategy workflow run, or on demand through the manual **manual-refresh-dashboard-data** workflow; no strategy bot or order submission runs in that refresh workflow. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy decision events are stored separately from broker-confirmed trade records; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
+The dashboard reads directly from Supabase and displays the exact cash balance, equity, buying power, portfolio value, and daily P/L from each strategy's Alpaca paper account. These figures and strategy events are public because the dashboard and repository are public. Exact numeric paper-account balances are intentionally published at the user's direction. Both account snapshots refresh after each `cron-strategy-all` run, or on demand through the manual **manual-sync-alpaca-to-supabase** workflow; no strategy bot or order submission runs during sync. The dashboard also reports gross realized P/L from actual Alpaca entry/exit fills, unrealized P/L from open strategy-tagged trades, open-trade counts, and trade status. The ORB-versus-VWAP chart compares cumulative realized gross P/L by exit date. Strategy decision events are stored separately from broker-confirmed trade records; an `order_placed` event is not evidence of a fill. P/L is before fees and is not audited accounting.
 
 ## Dashboard layout preview
 
@@ -113,7 +113,7 @@ The following is a **conceptual text mockup**, not a screenshot of the live site
 | Time (NY)    Strategy  Symbol  Event            Side   Qty    |
 | --           ORB       --      Waiting for first run           |
 +--------------------------------------------------------------+
-| View or download raw event CSV                                |
+| Strategy events and trade ledger (loaded from Supabase)       |
 +--------------------------------------------------------------+
 ```
 
@@ -121,7 +121,7 @@ The zeroes and empty activity above are placeholders for illustration, not live 
 
 ## Public repository and data warning
 
-This repository is public, and a GitHub Pages site published from it is public too. Anyone may be able to view the dashboard and CSV reports. Exact numeric paper-account balances are intentionally published at the user's direction. Do not publish credentials, account numbers, account identifiers, or raw/private broker responses.
+This repository is public, and a GitHub Pages site published from it is public too. Anyone may be able to view the dashboard and its publicly displayed Supabase data. Exact numeric paper-account balances are intentionally published at the user's direction. Do not publish credentials, account numbers, account identifiers, or raw/private broker responses.
 
 ## Project layout
 
@@ -131,15 +131,15 @@ container-image/Dockerfile                     Python 3.12 runtime image definit
 container-image/requirements.txt               Container Python dependencies
 .github/workflows/cron-strategy-all.yml           Scheduled parallel ORB + VWAP workflow
 .github/workflows/manual-strategy.yml              Shared/manual single-strategy workflow
-.github/workflows/manual-refresh-dashboard-data.yml  Shared/manual read-only reports refresh + deploy
+.github/workflows/manual-sync-alpaca-to-supabase.yml  Shared/manual read-only Alpaca-to-Supabase sync
 .github/workflows/manual-update-pages-dashboard.yml  Shared GitHub Pages deployment
 .github/workflows/manual-validate-strategies.yml Manual offline validation
 strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
 shared/symbols.yml                            Shared symbols and risk configuration
-shared/reconcile_trades.py                   Read-only broker fill/position reconciliation
+shared/alpaca_to_supabase.py                   Read-only broker fill/position reconciliation
 shared/publish_account_snapshot.py           Read-only public account balance snapshot
-shared/test_reconcile_trades.py              Reconciliation unit tests
-docs/index.html                              Dashboard
-docs/data/                                   Strategy events, trades, positions, account snapshots
+shared/test_alpaca_to_supabase.py              Reconciliation unit tests
+index.html                                   Dashboard
+Supabase `strategy_events` and `dashboard_records`  Runtime events, trades, positions, account snapshots
 ```
