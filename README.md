@@ -80,7 +80,7 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. Add repository Actions variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus repository Actions secret `SUPABASE_SERVICE_ROLE_KEY`. Run `supabase/schema.sql` in the Supabase SQL Editor. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts into Supabase, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
+4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as variables, and `SUPABASE_SERVICE_ROLE_KEY` as a secret, in the `dev` Actions environment. Run `supabase/schema.sql` in the Supabase SQL Editor. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts into Supabase, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
 
 After the first successful deployment, the dashboard should be available at:
 
