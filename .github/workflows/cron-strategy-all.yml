@@ -13,10 +13,16 @@ permissions:
   packages: read
 jobs:
   orb:
-    uses: ./.github/workflows/run-strategy-orb.yml
+    uses: ./.github/workflows/manual-strategy.yml
+    with:
+      strategy: ORB
+      refresh_dashboard: false
     secrets: inherit
   vwap:
-    uses: ./.github/workflows/run-strategy-vwap.yml
+    uses: ./.github/workflows/manual-strategy.yml
+    with:
+      strategy: VWAP
+      refresh_dashboard: false
     secrets: inherit
   refresh-dashboard:
     needs: [orb, vwap]
