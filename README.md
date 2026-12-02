@@ -27,7 +27,7 @@ The strategy and data-sync jobs select the `dev` environment and map these secre
 
 **Google Drive is not used.** No Google Drive credentials or folder ID are required.
 
-Never put API keys, secrets, account identifiers, or raw broker responses in source files, commits, CSV reports, or the public dashboard. The dashboard intentionally publishes numeric paper-account snapshots (cash, equity, buying power, portfolio value, daily P/L) for both strategies; these exact financial figures are public.
+Never put API keys, secrets, account identifiers, or raw broker responses in source files, commits, or the public dashboard. The dashboard intentionally publishes numeric paper-account snapshots (cash, equity, buying power, portfolio value, daily P/L) for both strategies; these exact financial figures are public.
 
 ## Shared Python container
 
@@ -80,7 +80,7 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as variables, and `SUPABASE_SERVICE_ROLE_KEY` as a secret, in the `dev` Actions environment. Run `supabase/schema.sql` in the Supabase SQL Editor. To synchronize Alpaca data without running either trading strategy, open **Actions → manual-sync-alpaca-to-supabase → Run workflow**. This workflow reconciles both strategy ledgers and snapshots both accounts into Supabase using the shared Docker image; it never submits orders and does not redeploy Pages because the dashboard reads Supabase directly. The `cron-strategy-all` workflow calls the same sync workflow once after both strategy jobs complete. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
+4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as variables, and `SUPABASE_SERVICE_ROLE_KEY` as a secret, in the `dev` Actions environment. Run `supabase/schema.sql` in the Supabase SQL Editor. To synchronize Alpaca data without running either trading strategy, open **Actions → manual-sync-alpaca-to-supabase → Run workflow**. This workflow reconciles both strategy ledgers and snapshots both accounts into Supabase using the shared Docker image; it never submits orders and does not redeploy Pages because the dashboard reads Supabase directly. The `cron-strategy-all` workflow calls the same sync workflow once after both strategy jobs complete. The root-level `index.html` dashboard deploys automatically through `dashboard-pages-trigger.yml` and `manual-update-pages-dashboard.yml`; deployment stages only the dashboard HTML and generated browser configuration, not repository source files.
 
 After the first successful deployment, the dashboard should be available at:
 
@@ -140,6 +140,6 @@ shared/symbols.yml                            Shared symbols and risk configurat
 shared/reconcile_trades.py                   Read-only broker fill/position reconciliation
 shared/publish_account_snapshot.py           Read-only public account balance snapshot
 shared/test_reconcile_trades.py              Reconciliation unit tests
-docs/index.html                              Dashboard
+index.html                                   Dashboard
 Supabase `strategy_events` and `dashboard_records`  Runtime events, trades, positions, account snapshots
 ```
