@@ -5,7 +5,6 @@ the two strategies separate even if their API keys access the same paper account
 This module never submits, replaces, or cancels orders.
 """
 import argparse
-import csv
 import hashlib
 import os
 import sys
@@ -15,9 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from shared.supabase_store import upsert_dashboard_records, replace_dashboard_records
-TRADE_FIELDS = ["strategy", "trade_id", "symbol", "side", "entry_time", "entry_price", "entry_qty", "exit_qty", "open_qty", "exit_time", "exit_avg_price", "status", "realized_pnl_gross"]
-POSITION_FIELDS = ["strategy", "trade_id", "symbol", "side", "qty", "avg_entry_price", "current_price", "unrealized_pnl", "as_of_utc"]
-
 
 def value(obj, name, default=None):
     return obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
@@ -105,13 +101,6 @@ def build_position_rows(strategy, trades, latest_trades, as_of):
         })
     return rows
 
-
-def write_csv(path, fields, rows):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def reconcile(strategy):
