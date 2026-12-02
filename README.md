@@ -43,7 +43,7 @@ Alpaca credentials remain in the `dev` GitHub Actions environment and are passed
 
 ## Manual strategy validation
 
-The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, the shared symbols/risk configuration, and all report CSV headers. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, and the shared symbols/risk configuration. It does not depend on generated CSV files or contact Alpaca. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
 
 ## Running strategies
 
@@ -113,7 +113,7 @@ The following is a **conceptual text mockup**, not a screenshot of the live site
 | Time (NY)    Strategy  Symbol  Event            Side   Qty    |
 | --           ORB       --      Waiting for first run           |
 +--------------------------------------------------------------+
-| View or download raw event CSV                                |
+| Strategy events and trade ledger (loaded from Supabase)       |
 +--------------------------------------------------------------+
 ```
 
@@ -121,7 +121,7 @@ The zeroes and empty activity above are placeholders for illustration, not live 
 
 ## Public repository and data warning
 
-This repository is public, and a GitHub Pages site published from it is public too. Anyone may be able to view the dashboard and CSV reports. Exact numeric paper-account balances are intentionally published at the user's direction. Do not publish credentials, account numbers, account identifiers, or raw/private broker responses.
+This repository is public, and a GitHub Pages site published from it is public too. Anyone may be able to view the dashboard and its publicly displayed Supabase data. Exact numeric paper-account balances are intentionally published at the user's direction. Do not publish credentials, account numbers, account identifiers, or raw/private broker responses.
 
 ## Project layout
 
@@ -141,5 +141,5 @@ shared/reconcile_trades.py                   Read-only broker fill/position reco
 shared/publish_account_snapshot.py           Read-only public account balance snapshot
 shared/test_reconcile_trades.py              Reconciliation unit tests
 docs/index.html                              Dashboard
-docs/data/                                   Strategy events, trades, positions, account snapshots
+Supabase `strategy_events` and `dashboard_records`  Runtime events, trades, positions, account snapshots
 ```
