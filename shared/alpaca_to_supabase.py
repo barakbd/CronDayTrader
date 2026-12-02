@@ -1,0 +1,143 @@
+"""Read-only Alpaca reconciliation for strategy trade and position records in Supabase.
+
+Orders are tagged with strategy-specific client_order_id prefixes. This keeps
+the two strategies separate even if their API keys access the same paper account.
+This module never submits, replaces, or cancels orders.
+"""
+import argparse
+import hashlib
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from shared.supabase_store import upsert_dashboard_records, replace_dashboard_records
+
+def value(obj, name, default=None):
+    return obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
+
+
+def number(raw, default=0.0):
+    try:
+        return float(raw) if raw not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def order_trade_row(strategy, order):
+    # Nested order queries may include child legs as separate records; only
+    # reconcile top-level bracket parents to avoid counting exits as entries.
+    if value(order, "parent_order_id"):
+        return None
+    client_id = str(value(order, "client_order_id", "") or "")
+    if not client_id.startswith(strategy + "-"):
+        return None
+    if str(value(order, "order_class", "")).lower().split(".")[-1] != "bracket":
+        return None
+    entry_qty = number(value(order, "filled_qty"))
+    entry_price = number(value(order, "filled_avg_price"))
+    if entry_qty <= 0 or entry_price <= 0:
+        return None
+    side = str(value(order, "side", "")).lower().split(".")[-1]
+    if side not in ("buy", "sell"):
+        return None
+
+    raw_exit_qty = 0.0
+    exit_notional = 0.0
+    exit_times = []
+    for leg in value(order, "legs", None) or []:
+        filled = number(value(leg, "filled_qty"))
+        avg = number(value(leg, "filled_avg_price"))
+        leg_side = str(value(leg, "side", "")).lower().split(".")[-1]
+        if filled > 0 and avg > 0 and leg_side != side:
+            raw_exit_qty += filled
+            exit_notional += filled * avg
+            if value(leg, "filled_at"):
+                exit_times.append(str(value(leg, "filled_at")))
+
+    exit_qty = min(raw_exit_qty, entry_qty)
+    open_qty = max(0.0, entry_qty - exit_qty)
+    exit_avg = exit_notional / raw_exit_qty if raw_exit_qty else 0.0
+    realized = ((exit_avg - entry_price) if side == "buy" else (entry_price - exit_avg)) * exit_qty
+    status = "closed" if open_qty <= 0 else ("partially_closed" if exit_qty > 0 else "open")
+    raw_id = str(value(order, "id", "") or client_id)
+    trade_id = hashlib.sha256((strategy + raw_id).encode()).hexdigest()[:16]
+    created = value(order, "filled_at") or value(order, "submitted_at") or ""
+    return {
+        "strategy": strategy, "trade_id": trade_id, "symbol": value(order, "symbol", ""),
+        "side": side, "entry_time": str(created), "entry_price": f"{entry_price:.4f}",
+        "entry_qty": f"{entry_qty:g}", "exit_qty": f"{exit_qty:g}", "open_qty": f"{open_qty:g}",
+        "exit_time": max(exit_times) if exit_times else "",
+        "exit_avg_price": f"{exit_avg:.4f}" if exit_qty else "", "status": status,
+        "realized_pnl_gross": f"{realized:.2f}" if exit_qty else "0.00",
+    }
+
+
+def build_trade_rows(strategy, orders):
+    rows = [row for order in orders if (row := order_trade_row(strategy, order))]
+    return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"]))
+
+
+def build_position_rows(strategy, trades, latest_trades, as_of):
+    rows = []
+    for trade in trades:
+        qty = number(trade["open_qty"])
+        if qty <= 0:
+            continue
+        latest = latest_trades.get(trade["symbol"])
+        price = number(value(latest, "price")) if latest else 0.0
+        if price > 0:
+            entry = number(trade["entry_price"])
+            pnl = ((price - entry) if trade["side"] == "buy" else (entry - price)) * qty
+            current_price, unrealized = f"{price:.4f}", f"{pnl:.2f}"
+        else:
+            current_price, unrealized = "", ""
+        rows.append({
+            "strategy": strategy, "trade_id": trade["trade_id"], "symbol": trade["symbol"],
+            "side": trade["side"], "qty": f"{qty:g}", "avg_entry_price": trade["entry_price"],
+            "current_price": current_price, "unrealized_pnl": unrealized, "as_of_utc": as_of,
+        })
+    return rows
+
+
+
+def reconcile(strategy):
+    # Local imports keep pure ledger functions testable without credentials.
+    from alpaca.data.historical import StockHistoricalDataClient
+    from alpaca.data.requests import StockLatestTradeRequest
+    from alpaca.trading.client import TradingClient
+    from alpaca.trading.enums import QueryOrderStatus
+    from alpaca.trading.requests import GetOrdersRequest
+
+    key, secret = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
+    trading = TradingClient(key, secret, paper=True)
+    market_data = StockHistoricalDataClient(key, secret)
+    orders = trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=500, nested=True))
+    trades = build_trade_rows(strategy, orders)
+    symbols = sorted({r["symbol"] for r in trades if number(r["open_qty"]) > 0})
+    latest = {}
+    if symbols:
+        try:
+            latest = market_data.get_stock_latest_trade(
+                StockLatestTradeRequest(symbol_or_symbols=symbols, feed="iex")
+            )
+        except Exception as exc:
+            # Preserve realized-fill reporting even when a current market mark is unavailable.
+            print(f"Latest IEX trade marks unavailable ({type(exc).__name__}); unrealized P/L will be blank.")
+    as_of = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    positions = build_position_rows(strategy, trades, latest, as_of)
+    upsert_dashboard_records("trades", strategy, trades, "trade_id")
+    replace_dashboard_records("positions", strategy, positions, "trade_id")
+    print(f"{strategy}: synchronized {len(trades)} trade rows and {len(positions)} open trade marks to Supabase")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Read-only paper-trade reconciliation")
+    parser.add_argument("--strategy", choices=("ORB", "VWAP"), required=True)
+    reconcile(parser.parse_args().strategy)
+
+
+if __name__ == "__main__":
+    main()
