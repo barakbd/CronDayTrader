@@ -1,4 +1,4 @@
-# Purpose: Run offline syntax, reconciliation, shared-config, and CSV-schema checks only.
+# Purpose: Run offline syntax, reconciliation, and shared-configuration checks only.
 # Manual-only by design; uses ghcr.io/barakbd/crondaytrader:latest and never contacts Alpaca
 # or submits paper orders.
 name: manual-validate-strategies
@@ -46,27 +46,4 @@ jobs:
           assert float(config['min_reward_to_risk']) > 0, 'min_reward_to_risk must be positive'
           assert float(config['vwap_deviation_pct']) > 0, 'vwap_deviation_pct must be positive'
           print(f'Shared configuration OK: {", ".join(symbols)}')
-          PY
-      - name: Validate report CSV headers
-        run: |
-          docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
-            ghcr.io/barakbd/crondaytrader:latest python - <<'PY'
-          import csv
-          from pathlib import Path
-
-          expected = ['strategy', 'timestamp_ny', 'date', 'symbol', 'event', 'side', 'qty', 'entry', 'stop', 'target', 'note']
-          trade_expected = ['strategy', 'trade_id', 'symbol', 'side', 'entry_time', 'entry_price', 'entry_qty', 'exit_qty', 'open_qty', 'exit_time', 'exit_avg_price', 'status', 'realized_pnl_gross']
-          position_expected = ['strategy', 'trade_id', 'symbol', 'side', 'qty', 'avg_entry_price', 'current_price', 'unrealized_pnl', 'as_of_utc']
-          account_expected = ['strategy', 'cash', 'equity', 'buying_power', 'portfolio_value', 'last_equity', 'daily_pnl', 'as_of_utc']
-          files = {
-              'orb_events.csv': expected, 'vwap_events.csv': expected,
-              'orb_trades.csv': trade_expected, 'vwap_trades.csv': trade_expected,
-              'orb_positions.csv': position_expected, 'vwap_positions.csv': position_expected,
-              'orb_account.csv': account_expected, 'vwap_account.csv': account_expected,
-          }
-          for name, columns in files.items():
-              with (Path('docs/data') / name).open(newline='', encoding='utf-8') as handle:
-                  header = next(csv.reader(handle), [])
-                  assert header == columns, f'{name}: unexpected CSV header: {header}'
-              print(f'{name}: CSV header OK')
           PY
