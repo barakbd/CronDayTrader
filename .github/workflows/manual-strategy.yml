@@ -65,5 +65,5 @@ jobs:
   refresh-dashboard:
     if: ${{ inputs.refresh_dashboard }}
     needs: run
-    uses: ./.github/workflows/manual-refresh-dashboard-data.yml
+    uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
     secrets: inherit
