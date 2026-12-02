@@ -8,8 +8,6 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
-  pages: write
-  id-token: write
   packages: read
 jobs:
   orb:
@@ -24,7 +22,8 @@ jobs:
       strategy: VWAP
       refresh_dashboard: false
     secrets: inherit
-  refresh-dashboard:
+  sync:
+    if: ${{ always() && !cancelled() }}
     needs: [orb, vwap]
-    uses: ./.github/workflows/manual-refresh-dashboard-data.yml
+    uses: ./.github/workflows/sync-alpaca-to-supabase.yml
     secrets: inherit
