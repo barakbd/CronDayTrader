@@ -7,7 +7,25 @@ permissions:
   pages: write
   id-token: write
 jobs:
+  read-dev-config:
+    runs-on: ubuntu-latest
+    environment: dev
+    outputs:
+      supabase_url: ${{ steps.config.outputs.url }}
+      supabase_publishable_key: ${{ steps.config.outputs.publishable_key }}
+    steps:
+      - name: Read Supabase browser configuration from dev environment
+        id: config
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" || { echo "Missing dev environment variable SUPABASE_URL"; exit 1; }
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "Missing dev environment variable SUPABASE_PUBLISHABLE_KEY"; exit 1; }
+          echo "url=$SUPABASE_URL" >> "$GITHUB_OUTPUT"
+          echo "publishable_key=$SUPABASE_PUBLISHABLE_KEY" >> "$GITHUB_OUTPUT"
   deploy:
+    needs: read-dev-config
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -18,11 +36,9 @@ jobs:
           ref: main
       - name: Configure Supabase browser configuration
         env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ needs.read-dev-config.outputs.supabase_url }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ needs.read-dev-config.outputs.supabase_publishable_key }}
         run: |
-          test -n "$SUPABASE_URL" || { echo "Missing Actions variable SUPABASE_URL"; exit 1; }
-          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "Missing Actions variable SUPABASE_PUBLISHABLE_KEY"; exit 1; }
           printf 'window.SUPABASE_CONFIG = { url: "%s", publishableKey: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > docs/supabase-config.js
       - uses: actions/configure-pages@v6
       - name: Upload Pages artifact
