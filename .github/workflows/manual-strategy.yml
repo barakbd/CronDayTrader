@@ -10,7 +10,7 @@ on:
           - ORB
           - VWAP
       refresh_dashboard:
-        description: Refresh dashboard after this run
+        description: Sync Alpaca data to Supabase after this run
         type: boolean
         required: true
         default: true
@@ -62,7 +62,7 @@ jobs:
           ALPACA_SECRET: ${{ secrets[format('ALPACA_SECRET_{0}', inputs.strategy)] }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-  refresh-dashboard:
+  sync-alpaca-to-supabase:
     if: ${{ inputs.refresh_dashboard }}
     needs: run
     uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
