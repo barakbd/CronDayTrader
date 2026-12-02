@@ -39,12 +39,14 @@ jobs:
           SUPABASE_URL: ${{ needs.read-dev-config.outputs.supabase_url }}
           SUPABASE_PUBLISHABLE_KEY: ${{ needs.read-dev-config.outputs.supabase_publishable_key }}
         run: |
-          printf 'window.SUPABASE_CONFIG = { url: "%s", publishableKey: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > docs/supabase-config.js
+          mkdir -p _site
+          cp index.html _site/index.html
+          printf 'window.SUPABASE_CONFIG = { url: "%s", publishableKey: "%s" };\\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > _site/supabase-config.js
       - uses: actions/configure-pages@v6
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: docs
+          path: _site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
