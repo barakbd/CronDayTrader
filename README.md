@@ -47,9 +47,9 @@ The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is a
 
 ## Running strategies
 
-The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Each strategy receives its own Alpaca paper-account credentials. Each bot writes decision events directly to Supabase during execution. The dashboard refresh synchronizes Alpaca-derived records to Supabase; generated reports are no longer committed to the repository.
+The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Both calls use the shared `.github/workflows/manual-strategy.yml` implementation, which selects the correct Alpaca paper-account credentials based on the `strategy` input. Each bot writes decision events directly to Supabase during execution. The cron workflow performs one dashboard refresh after both strategies finish; generated reports are no longer committed to the repository.
 
-You can also start the pair manually from **Actions → cron-strategy-all → Run workflow**. The individual `.github/workflows/manual-strategy-orb.yml` and `.github/workflows/manual-strategy-vwap.yml` workflows remain available for manual, single-strategy runs.
+For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB` or `VWAP`. A direct manual run refreshes the dashboard after the strategy completes. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so the dashboard is refreshed only once after both finish.
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
@@ -80,13 +80,13 @@ The workflow and dashboard files are committed, but the Pages deployment source 
 1. Open [CronDayTrader → Settings → Pages](https://github.com/barakbd/CronDayTrader/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub presents a Save button.
-4. Add repository Actions variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus repository Actions secret `SUPABASE_SERVICE_ROLE_KEY`. Run `supabase/schema.sql` in the Supabase SQL Editor. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts into Supabase, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
+4. Add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as variables, and `SUPABASE_SERVICE_ROLE_KEY` as a secret, in the `dev` Actions environment. Run `supabase/schema.sql` in the Supabase SQL Editor. To refresh all dashboard data without running either trading strategy, open **Actions → manual-refresh-dashboard-data → Run workflow**. This workflow reconciles both strategy ledgers, snapshots both accounts into Supabase, and deploys Pages; it never submits orders. The strategy workflows call the same workflow automatically after their strategy jobs. Static dashboard files under `docs/` (excluding `docs/data/`) deploy automatically through `manual-update-pages-dashboard.yml`.
 
 After the first successful deployment, the dashboard should be available at:
 
 **https://barakbd.github.io/CronDayTrader/**
 
-If the Pages URL does not load, check the latest **strategy-pair** run in the Actions tab for a failure message.
+If the Pages URL does not load, check the latest **cron-strategy-all** run in the Actions tab for a failure message.
 
 ## Dashboard and report data
 
@@ -130,8 +130,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 container-image/Dockerfile                     Python 3.12 runtime image definition
 container-image/requirements.txt               Container Python dependencies
 .github/workflows/cron-strategy-all.yml           Scheduled parallel ORB + VWAP workflow
-.github/workflows/manual-strategy-orb.yml            Manual ORB paper-trading workflow
-.github/workflows/manual-strategy-vwap.yml           Manual VWAP paper-trading workflow
+.github/workflows/manual-strategy.yml              Shared/manual single-strategy workflow
 .github/workflows/manual-refresh-dashboard-data.yml  Shared/manual read-only reports refresh + deploy
 .github/workflows/manual-update-pages-dashboard.yml  Shared GitHub Pages deployment
 .github/workflows/manual-validate-strategies.yml Manual offline validation
