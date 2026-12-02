@@ -24,7 +24,8 @@ jobs:
       strategy: VWAP
       refresh_dashboard: false
     secrets: inherit
-  refresh-dashboard:
+  sync-alpaca-to-supabase:
+    if: ${{ always() && !cancelled() }}
     needs: [orb, vwap]
-    uses: ./.github/workflows/manual-refresh-dashboard-data.yml
+    uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
     secrets: inherit
