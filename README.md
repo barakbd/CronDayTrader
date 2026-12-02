@@ -23,7 +23,7 @@ Add these secrets to the **`dev` GitHub Actions environment** under **Settings �
 | `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
 | `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
 
-The strategy and data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh. Add the following Supabase settings to the same **`dev` environment**: variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus secret `SUPABASE_SERVICE_ROLE_KEY`. The publishable key is intentionally public and is embedded in the Pages JavaScript; the service-role key is server-side only. The Pages workflow reads the two variables in a separate `dev`-environment job, then deploys through the `github-pages` environment.
+The strategy and Alpaca-sync jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account sync. Add the following Supabase settings to the same **`dev` environment**: variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus secret `SUPABASE_SERVICE_ROLE_KEY`. The publishable key is intentionally public and is embedded in the Pages JavaScript; the service-role key is server-side only. The Pages workflow reads the two variables in a separate `dev`-environment job, then deploys through the `github-pages` environment.
 
 **Google Drive is not used.** No Google Drive credentials or folder ID are required.
 
@@ -49,9 +49,9 @@ The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is a
 
 The scheduled workflow is `.github/workflows/cron-strategy-all.yml`. On weekdays it launches ORB and VWAP concurrently at 15:00 UTC (10:00 a.m. New York during standard time; 11:00 a.m. during daylight time). Both calls use the shared `.github/workflows/manual-strategy.yml` implementation, which selects the correct Alpaca paper-account credentials based on the `strategy` input. Each bot writes decision events directly to Supabase during execution. The cron workflow runs one read-only Alpaca-to-Supabase sync after both strategy jobs finish; the dashboard reads the updated records directly and does not need a Pages redeployment.
 
-For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB` or `VWAP`. A direct manual run syncs both Alpaca accounts to Supabase after the strategy completes. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so the dashboard is refreshed only once after both finish.
+For a single-strategy manual run, open **Actions → manual-strategy → Run workflow** and choose `ORB` or `VWAP`. A direct manual run syncs both Alpaca accounts to Supabase after the strategy completes. The cron workflow passes `refresh_dashboard: false` to each parallel strategy call so the Alpaca sync runs only once after both finish.
 
-A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
+A manual strategy run executes a paper-trading bot; it is not merely an Alpaca sync. Only run it when you intend to run the strategy.
 
 ### Supabase data model
 
@@ -131,7 +131,7 @@ container-image/Dockerfile                     Python 3.12 runtime image definit
 container-image/requirements.txt               Container Python dependencies
 .github/workflows/cron-strategy-all.yml           Scheduled parallel ORB + VWAP workflow
 .github/workflows/manual-strategy.yml              Shared/manual single-strategy workflow
-.github/workflows/sync-alpaca-to-supabase.yml  Shared/manual read-only reports refresh + deploy
+.github/workflows/sync-alpaca-to-supabase.yml  Shared/manual read-only Alpaca-to-Supabase sync
 .github/workflows/manual-update-pages-dashboard.yml  Shared GitHub Pages deployment
 .github/workflows/manual-validate-strategies.yml Manual offline validation
 strategies/ORB/bot.py                        ORB paper-trading strategy
