@@ -1,4 +1,3 @@
-import csv
 import os
 import sys
 import time
@@ -17,6 +16,9 @@ from alpaca.trading.requests import (
 
 NY = ZoneInfo("America/New_York")
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, ROOT)
+from shared.supabase_store import insert_strategy_event
 
 with open(os.path.join(os.path.dirname(HERE), "..", "shared", "symbols.yml")) as f:
     CONFIG = yaml.safe_load(f)
@@ -62,26 +64,20 @@ def get_bars(symbol, start, end):
     return df
 
 
-LOG_PATH = os.path.join(HERE, "..", "..", "docs", "data", "orb_events.csv")
-LOG_FIELDS = ["strategy", "timestamp_ny", "date", "symbol", "event", "side", "qty", "entry", "stop", "target", "note"]
-
-
 def log(symbol, event, side="", qty="", entry="", stop="", target="", note=""):
-    """Append a strategy-tagged event to the public GitHub Pages CSV."""
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-    timestamp = now_ny().isoformat(timespec="seconds")
+    """Persist a strategy decision event directly to Supabase."""
+    now = now_ny()
     row = {
-        "strategy": "ORB", "timestamp_ny": timestamp,
-        "date": now_ny().strftime("%Y-%m-%d"), "symbol": symbol,
-        "event": event, "side": side, "qty": qty, "entry": entry,
-        "stop": stop, "target": target, "note": note,
+        "strategy": "ORB", "timestamp_ny": now.isoformat(timespec="seconds"),
+        "date": now.strftime("%Y-%m-%d"), "symbol": symbol, "event": event,
+        "side": side, "qty": qty or None, "entry": entry or None,
+        "stop": stop or None, "target": target or None, "note": note,
     }
-    needs_header = not os.path.exists(LOG_PATH) or os.path.getsize(LOG_PATH) == 0
-    with open(LOG_PATH, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=LOG_FIELDS)
-        if needs_header:
-            writer.writeheader()
-        writer.writerow(row)
+    try:
+        event_id = insert_strategy_event(row)
+        print(f"Supabase strategy event saved: {event_id} ({event}, {symbol})")
+    except Exception as exc:
+        print(f"WARNING: strategy event was not persisted ({type(exc).__name__}): {exc}")
 
 def traded_symbols_today():
     orders = trading.get_orders(
@@ -200,7 +196,7 @@ def main():
     # stop-loss/take-profit exits. Leave those protections intact; flattening
     # positions should be an explicit, separately scoped action.
     print("ORB scan finished; leaving orders and positions unchanged.")
-    print(f"ORB events recorded in {LOG_PATH}")
+    print("ORB scan finished; decision events were sent directly to Supabase when configured.")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Read-only Alpaca reconciliation for strategy trade and position reports.
+"""Read-only Alpaca reconciliation for strategy trade and position records in Supabase.
 
 Orders are tagged with strategy-specific client_order_id prefixes. This keeps
 the two strategies separate even if their API keys access the same paper account.
@@ -8,11 +8,13 @@ import argparse
 import csv
 import hashlib
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "docs" / "data"
+sys.path.insert(0, str(ROOT))
+from shared.supabase_store import upsert_dashboard_records, replace_dashboard_records
 TRADE_FIELDS = ["strategy", "trade_id", "symbol", "side", "entry_time", "entry_price", "entry_qty", "exit_qty", "open_qty", "exit_time", "exit_avg_price", "status", "realized_pnl_gross"]
 POSITION_FIELDS = ["strategy", "trade_id", "symbol", "side", "qty", "avg_entry_price", "current_price", "unrealized_pnl", "as_of_utc"]
 
@@ -137,9 +139,9 @@ def reconcile(strategy):
             print(f"Latest IEX trade marks unavailable ({type(exc).__name__}); unrealized P/L will be blank.")
     as_of = datetime.now(timezone.utc).isoformat(timespec="seconds")
     positions = build_position_rows(strategy, trades, latest, as_of)
-    write_csv(DATA_DIR / f"{strategy.lower()}_trades.csv", TRADE_FIELDS, trades)
-    write_csv(DATA_DIR / f"{strategy.lower()}_positions.csv", POSITION_FIELDS, positions)
-    print(f"{strategy}: wrote {len(trades)} trade rows and {len(positions)} open trade marks")
+    upsert_dashboard_records("trades", strategy, trades, "trade_id")
+    replace_dashboard_records("positions", strategy, positions, "trade_id")
+    print(f"{strategy}: synchronized {len(trades)} trade rows and {len(positions)} open trade marks to Supabase")
 
 
 def main():

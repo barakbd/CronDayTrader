@@ -23,7 +23,7 @@ a{color:var(--accent)}.notice{border-left:3px solid var(--accent);padding:10px 1
 </head>
 <body><main>
 <header><div><h1>CronDayTrader</h1><div class="sub">Paper-trading activity · Alpaca account snapshots · Broker-reconciled trade reporting</div></div><span class="pill" id="updated">Loading data…</span></header>
-<div class="notice"><strong>Public paper-trading dashboard.</strong> The exact ORB and VWAP Alpaca paper-account balances shown below are public. Do not store credentials, account IDs, or raw broker responses in this repository. Event CSVs may include synthetic demo rows; those are not real orders. P/L from trades is gross before fees.</div>
+<div class="notice"><strong>Public paper-trading dashboard.</strong> The exact ORB and VWAP Alpaca paper-account balances shown below are public. Do not store credentials, account IDs, or raw broker responses in this repository. Strategy decision events and Alpaca-derived reports are stored separately in Supabase. P/L from trades is gross before fees.</div>
 
 <section><h2>Alpaca paper-account balances</h2><p class="status">Read-only snapshots from the separate ORB and VWAP API credentials. Refreshed after each strategy workflow run.</p>
 <div class="account-grid">
@@ -56,88 +56,18 @@ a{color:var(--accent)}.notice{border-left:3px solid var(--accent);padding:10px 1
 <section><h2>Open paper trades</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Average entry</th><th>Current price</th><th>Unrealized P/L</th><th>As of (UTC)</th></tr></thead><tbody id="positions"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div></section>
 <section><h2>Trade ledger · actual fills</h2><div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Trade ID</th><th>Symbol</th><th>Side</th><th>Entry time</th><th>Entry avg</th><th>Entry qty</th><th>Exit qty</th><th>Open qty</th><th>Exit avg</th><th>Status</th><th>Realized P/L · gross</th></tr></thead><tbody id="trades"><tr><td colspan="12" class="muted">Loading…</td></tr></tbody></table></div></section>
 <section><h2>Recent strategy events</h2><div class="table-wrap"><table><thead><tr><th>Timestamp (New York)</th><th>Strategy</th><th>Symbol</th><th>Event</th><th>Side</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Note</th></tr></thead><tbody id="history"><tr><td colspan="10" class="muted">Loading…</td></tr></tbody></table></div></section>
-<p class="status">CSV reports: <a href="./data/orb_account.csv">ORB account</a> · <a href="./data/vwap_account.csv">VWAP account</a> · <a href="./data/orb_trades.csv">ORB trades</a> · <a href="./data/vwap_trades.csv">VWAP trades</a> · <a href="./data/orb_positions.csv">ORB positions</a> · <a href="./data/vwap_positions.csv">VWAP positions</a> · <a href="./data/orb_events.csv">ORB events</a> · <a href="./data/vwap_events.csv">VWAP events</a>.</p>
+<p class="status">Dashboard data is read directly from Supabase. Alpaca credentials remain server-side and are never sent to this page.</p>
 </main>
+<script src="./supabase-config.js"></script>
 <script>
-const files={
- events:["./data/orb_events.csv","./data/vwap_events.csv"],
- trades:["./data/orb_trades.csv","./data/vwap_trades.csv"],
- positions:["./data/orb_positions.csv","./data/vwap_positions.csv"],
- accounts:["./data/orb_account.csv","./data/vwap_account.csv"]
-};
-function parseCSV(text){
- const rows=[];let row=[],field="",quoted=false;
- for(let i=0;i<text.length;i++){const c=text[i],next=text[i+1];
-  if(quoted){if(c==='"'&&next==='"'){field+='"';i++}else if(c==='"')quoted=false;else field+=c}
-  else if(c==='"')quoted=true;else if(c===","){row.push(field);field=""}
-  else if(c==="\n"){row.push(field);rows.push(row);row=[];field=""}
-  else if(c!=="\r")field+=c;
- }
- if(field.length||row.length){row.push(field);rows.push(row)}
- const headers=rows.shift()||[];
- return rows.filter(r=>r.some(v=>v!=="")).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||""])));
-}
+const cfg=window.SUPABASE_CONFIG||{},supabaseUrl=(cfg.url||"").replace(/\/$/,""),publicKey=cfg.publishableKey||"";
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function num(v){const x=Number(v);return Number.isFinite(x)?x:0}
 function money(v){return (v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function tone(v){return v<0?"negative":v>0?"positive":""}
-async function csvPair(urls){
- const responses=await Promise.all(urls.map(url=>fetch(url+"?v="+Date.now(),{cache:"no-store"})));
- const failed=responses.find(r=>!r.ok);if(failed)throw new Error("A report could not be loaded (HTTP "+failed.status+").");
- return Promise.all(responses.map(r=>r.text().then(parseCSV)));
-}
-function showAccount(prefix,row){
- const fields=[["Cash","cash"],["Equity","equity"],["BuyingPower","buying_power"],["Portfolio","portfolio_value"],["DailyPnl","daily_pnl"]];
- for(const [suffix,key] of fields){const el=document.getElementById(prefix+suffix);const raw=row[key];const v=num(raw);el.textContent=raw==null||raw===""?"—":money(v);el.className="metric "+(raw==null||raw===""?"":key==="daily_pnl"?tone(v):"")}
- document.getElementById(prefix+"AsOf").textContent=row.as_of_utc||"No snapshot yet";
-}
-function drawComparison(trades){
- const rows=trades.filter(r=>r.exit_time&&num(r.exit_qty)>0);
- const dates=[...new Set(rows.map(r=>String(r.exit_time).slice(0,10)))].sort();
- const host=document.getElementById("performanceChart");
- if(!dates.length){host.innerHTML='<p class="muted">No completed exit fills yet. The chart will populate when either strategy closes a trade.</p>';return}
- const series={ORB:[],VWAP:[]};
- for(const strategy of ["ORB","VWAP"]){let total=0;for(const date of dates){
-  total+=rows.filter(r=>r.strategy===strategy&&String(r.exit_time).slice(0,10)===date).reduce((s,r)=>s+num(r.realized_pnl_gross),0);
-  series[strategy].push(total);
- }}
- const W=920,H=310,L=82,R=24,T=18,B=48,values=[0,...series.ORB,...series.VWAP];
- let low=Math.min(...values),high=Math.max(...values);if(low===high){low-=1;high+=1}
- const x=i=>L+(dates.length===1?(W-L-R)/2:i*(W-L-R)/(dates.length-1));
- const y=v=>T+(high-v)*(H-T-B)/(high-low);
- let svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="ORB and VWAP cumulative realized profit and loss comparison">';
- for(let i=0;i<=5;i++){const value=low+(high-low)*i/5,yy=y(value);svg+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#34435d"/><text x="'+(L-10)+'" y="'+(yy+4)+'" text-anchor="end" fill="#9aa8c2" font-size="11">'+esc(money(value))+'</text>'}
- for(const strategy of ["ORB","VWAP"]){const color=strategy==="ORB"?"#7dd3fc":"#c4b5fd";const points=series[strategy].map((v,i)=>x(i)+","+y(v)).join(" ");svg+='<polyline fill="none" stroke="'+color+'" stroke-width="3" points="'+points+'"/>';series[strategy].forEach((v,i)=>{svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+color+'"><title>'+strategy+" "+dates[i]+": "+money(v)+'</title></circle>'})}
- const indexes=[...new Set([0,Math.floor((dates.length-1)/2),dates.length-1])];for(const i of indexes)svg+='<text x="'+x(i)+'" y="'+(H-16)+'" text-anchor="middle" fill="#9aa8c2" font-size="11">'+esc(dates[i])+'</text>';
- svg+="</svg>";host.innerHTML=svg;
-}
-async function load(){
- try{
-  const [eventSets,tradeSets,positionSets,accountSets]=await Promise.all([csvPair(files.events),csvPair(files.trades),csvPair(files.positions),csvPair(files.accounts)]);
-  const events=eventSets.flat().sort((a,b)=>(b.timestamp_ny||"").localeCompare(a.timestamp_ny||""));
-  const trades=tradeSets.flat().sort((a,b)=>(b.entry_time||"").localeCompare(a.entry_time||""));
-  const positions=positionSets.flat();
-  const [orbAccount,vwapAccount]=accountSets.map(rows=>rows[0]||{});
-  showAccount("orb",orbAccount);showAccount("vwap",vwapAccount);
-  const realized=trades.reduce((s,r)=>s+num(r.realized_pnl_gross),0);
-  const marksMissing=positions.some(r=>r.unrealized_pnl==="");
-  const unrealized=positions.reduce((s,r)=>s+num(r.unrealized_pnl),0);
-  const closed=trades.filter(r=>r.status==="closed").length;
-  const open=positions.filter(r=>num(r.qty)!==0).length;
-  for(const [id,value] of [["realized",realized],["unrealized",unrealized]]){const el=document.getElementById(id);el.textContent=id==="unrealized"&&marksMissing?"—":money(value);el.className="metric "+(id==="unrealized"&&marksMissing?"":tone(value))}
-  document.getElementById("openPositions").textContent=open;
-  document.getElementById("closedTrades").textContent=closed;
-  drawComparison(trades);
-  document.getElementById("strategySummary").innerHTML=["ORB","VWAP"].map(strategy=>{
-   const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy);
-   const rp=ts.reduce((s,r)=>s+num(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+num(r.unrealized_pnl),0),missing=ps.some(r=>r.unrealized_pnl==="");
-   return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+tone(rp)+"'>"+money(rp)+"</td><td class='"+(missing?"":tone(up))+"'>"+(missing?"—":money(up))+"</td></tr>";
-  }).join("");
-  document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,r.unrealized_pnl===""?"—":money(num(r.unrealized_pnl)),r.as_of_utc].map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trades.</td></tr>';
-  document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,r.exit_avg_price,r.status,money(num(r.realized_pnl_gross))].map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet.</td></tr>';
-  document.getElementById("history").innerHTML=events.length?events.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No strategy events.</td></tr>';
-  const times=[orbAccount.as_of_utc,vwapAccount.as_of_utc].filter(Boolean).sort();document.getElementById("updated").textContent=times.length?"Account snapshot: "+times[times.length-1]:"Waiting for first Alpaca account snapshots";
- }catch(error){document.getElementById("updated").textContent="Some data unavailable";document.getElementById("performanceChart").innerHTML='<p class="muted">'+esc(error.message)+'</p>'}
-}
+async function getRows(path){const r=await fetch(supabaseUrl+"/rest/v1/"+path,{headers:{apikey:publicKey},cache:"no-store"});if(!r.ok)throw new Error("Supabase query failed (HTTP "+r.status+"). Check URL, publishable key, SQL schema, and read policies.");return r.json()}
+function showAccount(prefix,row){const fields=[["Cash","cash"],["Equity","equity"],["BuyingPower","buying_power"],["Portfolio","portfolio_value"],["DailyPnl","daily_pnl"]];for(const [suffix,key] of fields){const el=document.getElementById(prefix+suffix),raw=row[key],v=num(raw);el.textContent=raw==null||raw===""?"—":money(v);el.className="metric "+(raw==null||raw===""?"":key==="daily_pnl"?tone(v):"")}document.getElementById(prefix+"AsOf").textContent=row.as_of_utc||"No snapshot yet"}
+function drawComparison(trades){const rows=trades.filter(r=>r.exit_time&&num(r.exit_qty)>0),dates=[...new Set(rows.map(r=>String(r.exit_time).slice(0,10)))].sort(),host=document.getElementById("performanceChart");if(!dates.length){host.innerHTML='<p class="muted">No completed exit fills yet. The chart will populate when either strategy closes a trade.</p>';return}const series={ORB:[],VWAP:[]};for(const strategy of ["ORB","VWAP"]){let total=0;for(const date of dates){total+=rows.filter(r=>r.strategy===strategy&&String(r.exit_time).slice(0,10)===date).reduce((s,r)=>s+num(r.realized_pnl_gross),0);series[strategy].push(total)}}const W=920,H=310,L=82,R=24,T=18,B=48,values=[0,...series.ORB,...series.VWAP];let low=Math.min(...values),high=Math.max(...values);if(low===high){low-=1;high+=1}const x=i=>L+(dates.length===1?(W-L-R)/2:i*(W-L-R)/(dates.length-1)),y=v=>T+(high-v)*(H-T-B)/(high-low);let svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="ORB and VWAP cumulative realized profit and loss comparison">';for(let i=0;i<=5;i++){const value=low+(high-low)*i/5,yy=y(value);svg+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#34435d"/><text x="'+(L-10)+'" y="'+(yy+4)+'" text-anchor="end" fill="#9aa8c2" font-size="11">'+esc(money(value))+'</text>'}for(const strategy of ["ORB","VWAP"]){const color=strategy==="ORB"?"#7dd3fc":"#c4b5fd",points=series[strategy].map((v,i)=>x(i)+","+y(v)).join(" ");svg+='<polyline fill="none" stroke="'+color+'" stroke-width="3" points="'+points+'"/>';series[strategy].forEach((v,i)=>{svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+color+'"><title>'+strategy+" "+dates[i]+": "+money(v)+'</title></circle>'})}const indexes=[...new Set([0,Math.floor((dates.length-1)/2),dates.length-1])];for(const i of indexes)svg+='<text x="'+x(i)+'" y="'+(H-16)+'" text-anchor="middle" fill="#9aa8c2" font-size="11">'+esc(dates[i])+'</text>';host.innerHTML=svg+"</svg>"}
+async function load(){try{if(!supabaseUrl||!publicKey)throw new Error("Supabase browser config missing. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY as GitHub Actions variables, then redeploy Pages.");const [events,records]=await Promise.all([getRows("strategy_events?select=*&order=timestamp_ny.desc&limit=1000"),getRows("dashboard_records?select=record_type,strategy,payload&order=updated_at.desc&limit=5000")]);const byType=t=>records.filter(r=>r.record_type===t).map(r=>r.payload||{}),trades=byType("trades").sort((a,b)=>(b.entry_time||"").localeCompare(a.entry_time||"")),positions=byType("positions"),accounts=byType("accounts"),orb=accounts.find(r=>r.strategy==="ORB")||{},vwap=accounts.find(r=>r.strategy==="VWAP")||{};showAccount("orb",orb);showAccount("vwap",vwap);const realized=trades.reduce((s,r)=>s+num(r.realized_pnl_gross),0),missing=positions.some(r=>r.unrealized_pnl===""),unrealized=positions.reduce((s,r)=>s+num(r.unrealized_pnl),0),closed=trades.filter(r=>r.status==="closed").length,open=positions.filter(r=>num(r.qty)!==0).length;for(const [id,value] of [["realized",realized],["unrealized",unrealized]]){const el=document.getElementById(id);el.textContent=id==="unrealized"&&missing?"—":money(value);el.className="metric "+(id==="unrealized"&&missing?"":tone(value))}document.getElementById("openPositions").textContent=open;document.getElementById("closedTrades").textContent=closed;drawComparison(trades);document.getElementById("strategySummary").innerHTML=["ORB","VWAP"].map(strategy=>{const ts=trades.filter(r=>r.strategy===strategy),ps=positions.filter(r=>r.strategy===strategy),rp=ts.reduce((s,r)=>s+num(r.realized_pnl_gross),0),up=ps.reduce((s,r)=>s+num(r.unrealized_pnl),0),m=ps.some(r=>r.unrealized_pnl==="");return "<tr><td>"+strategy+"</td><td>"+ts.filter(r=>r.status==="closed").length+"</td><td>"+ps.length+"</td><td class='"+tone(rp)+"'>"+money(rp)+"</td><td class='"+(m?"":tone(up))+"'>"+(m?"—":money(up))+"</td></tr>"}).join("");document.getElementById("positions").innerHTML=positions.length?positions.map(r=>"<tr>"+[r.strategy,r.symbol,r.side,r.qty,r.avg_entry_price,r.current_price,r.unrealized_pnl===""?"—":money(num(r.unrealized_pnl)),r.as_of_utc].map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="8" class="muted">No open strategy-tagged trades.</td></tr>';document.getElementById("trades").innerHTML=trades.length?trades.map(r=>"<tr>"+[r.strategy,r.trade_id,r.symbol,r.side,r.entry_time,r.entry_price,r.entry_qty,r.exit_qty,r.open_qty,r.exit_avg_price,r.status,money(num(r.realized_pnl_gross))].map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="12" class="muted">No filled bracket trades found yet.</td></tr>';document.getElementById("history").innerHTML=events.length?events.slice(0,100).map(r=>"<tr>"+["timestamp_ny","strategy","symbol","event","side","qty","entry","stop","target","note"].map(k=>"<td>"+esc(k==="timestamp_ny"?new Date(r[k]).toLocaleString("en-US",{timeZone:"America/New_York"}):r[k])+"</td>").join("")+"</tr>").join(""):'<tr><td colspan="10" class="muted">No strategy events.</td></tr>';const times=[orb.as_of_utc,vwap.as_of_utc].filter(Boolean).sort();document.getElementById("updated").textContent=times.length?"Supabase data: "+times[times.length-1]:"Waiting for first Alpaca account snapshots"}catch(e){document.getElementById("updated").textContent="Some data unavailable";document.getElementById("performanceChart").innerHTML='<p class="muted">'+esc(e.message)+'</p>'}}
 load();
 </script></body></html>
