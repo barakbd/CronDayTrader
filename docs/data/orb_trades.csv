@@ -1,1 +1,0 @@
-strategy,trade_id,symbol,side,entry_time,entry_price,entry_qty,exit_qty,open_qty,exit_time,exit_avg_price,status,realized_pnl_gross
