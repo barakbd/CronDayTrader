@@ -23,7 +23,7 @@ Add these secrets to the **`dev` GitHub Actions environment** under **Settings â
 | `ALPACA_KEY_VWAP` | Alpaca paper-trading API key for VWAP |
 | `ALPACA_SECRET_VWAP` | Alpaca paper-trading API secret for VWAP |
 
-The strategy and data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh. Supabase uses repository Actions variable `SUPABASE_URL` and repository Actions secret `SUPABASE_SERVICE_ROLE_KEY` for server-side writes.
+The strategy and data-refresh jobs select the `dev` environment and map these secrets to the environment variables expected by the bots and read-only account refresh. Add the following Supabase settings to the same **`dev` environment**: variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus secret `SUPABASE_SERVICE_ROLE_KEY`. The publishable key is intentionally public and is embedded in the Pages JavaScript; the service-role key is server-side only. The Pages workflow reads the two variables in a separate `dev`-environment job, then deploys through the `github-pages` environment.
 
 **Google Drive is not used.** No Google Drive credentials or folder ID are required.
 
