@@ -137,9 +137,9 @@ container-image/requirements.txt               Container Python dependencies
 strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
 shared/symbols.yml                            Shared symbols and risk configuration
-shared/reconcile_trades.py                   Read-only broker fill/position reconciliation
+shared/alpaca_to_supabase.py                   Read-only broker fill/position reconciliation
 shared/publish_account_snapshot.py           Read-only public account balance snapshot
-shared/test_reconcile_trades.py              Reconciliation unit tests
+shared/test_alpaca_to_supabase.py              Reconciliation unit tests
 index.html                                   Dashboard
 Supabase `strategy_events` and `dashboard_records`  Runtime events, trades, positions, account snapshots
 ```
