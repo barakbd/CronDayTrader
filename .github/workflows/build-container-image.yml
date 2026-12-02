@@ -1,7 +1,7 @@
 # Purpose: Build and publish ghcr.io/barakbd/crondaytrader:latest (the shared Python 3.12
 # runtime/dependency image) from container-image/ when its Dockerfile, requirements, or this
-# workflow changes. The image is used by strategy-orb.yml, strategy-vwap.yml,
-# refresh-dashboard-data.yml, and manual-validate-strategies.yml.
+# workflow changes. The image is used by manual-strategy.yml, manual-sync-alpaca-to-supabase.yml,
+# and manual-validate-strategies.yml.
 name: build-container-image
 
 on:
