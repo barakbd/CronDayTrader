@@ -1,0 +1,69 @@
+name: manual-strategy
+on:
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: Strategy to execute
+        type: choice
+        required: true
+        options:
+          - ORB
+          - VWAP
+      refresh_dashboard:
+        description: Refresh dashboard after this run
+        type: boolean
+        required: true
+        default: true
+  workflow_call:
+    inputs:
+      strategy:
+        description: Strategy to execute
+        type: string
+        required: true
+      refresh_dashboard:
+        description: Refresh dashboard after this run
+        type: boolean
+        required: false
+        default: false
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  packages: read
+jobs:
+  run:
+    name: Run ${{ inputs.strategy }}
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate strategy
+        run: |
+          case "$STRATEGY" in
+            ORB|VWAP) ;;
+            *) echo "Unsupported strategy: $STRATEGY"; exit 1 ;;
+          esac
+        env:
+          STRATEGY: ${{ inputs.strategy }}
+      - name: Log in to GHCR
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run strategy
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            -e ALPACA_KEY -e ALPACA_SECRET -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY \
+            ghcr.io/barakbd/crondaytrader:latest \
+            python "strategies/$STRATEGY/bot.py"
+        env:
+          STRATEGY: ${{ inputs.strategy }}
+          ALPACA_KEY: ${{ secrets[format('ALPACA_KEY_{0}', inputs.strategy)] }}
+          ALPACA_SECRET: ${{ secrets[format('ALPACA_SECRET_{0}', inputs.strategy)] }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  refresh-dashboard:
+    if: ${{ inputs.refresh_dashboard }}
+    needs: run
+    uses: ./.github/workflows/manual-refresh-dashboard-data.yml
+    secrets: inherit
