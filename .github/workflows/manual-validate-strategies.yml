@@ -15,25 +15,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: main
       - name: Log in to GitHub Container Registry
         run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Check Python syntax in the shared image
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
-            ghcr.io/barakbd/crondaytrader:latest \\
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            ghcr.io/barakbd/crondaytrader:latest \
             python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/publish_account_snapshot.py shared/test_alpaca_to_supabase.py
       - name: Test trade reconciliation calculations (no broker calls)
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
-            ghcr.io/barakbd/crondaytrader:latest \\
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            ghcr.io/barakbd/crondaytrader:latest \
             python -m unittest discover -s shared -p 'test_alpaca_to_supabase.py' -v
       - name: Validate shared configuration
         run: |
-          docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \\
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest python - <<'PY'
           import yaml
           from pathlib import Path
