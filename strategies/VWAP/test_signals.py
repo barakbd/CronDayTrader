@@ -3,11 +3,18 @@ from signals import classify_signal, valid_bracket
 
 
 class VwapSignalTests(unittest.TestCase):
-    def test_long_reversion_stays_below_vwap(self):
+    def test_long_reversion_stays_below_current_vwap(self):
         self.assertEqual(classify_signal(99.60, 99.70, 100.0, 100.0, 0.003), "buy")
 
-    def test_short_reversion_stays_above_vwap(self):
+    def test_short_reversion_stays_above_current_vwap(self):
         self.assertEqual(classify_signal(100.40, 100.30, 100.0, 100.0, 0.003), "sell")
+
+    def test_sell_uses_current_not_previous_vwap(self):
+        # Previous VWAP is below the close, but the current VWAP has moved above it.
+        # The close is no longer on the stretched side of current VWAP, so no sell.
+        self.assertIsNone(classify_signal(100.50, 100.20, 100.0, 100.25, 0.003))
+        # A valid sell remains above current VWAP even when the VWAP values differ.
+        self.assertEqual(classify_signal(100.50, 100.30, 100.0, 100.25, 0.003), "sell")
 
     def test_crossing_vwap_is_not_entry(self):
         self.assertIsNone(classify_signal(99.60, 100.05, 100.0, 100.0, 0.003))
