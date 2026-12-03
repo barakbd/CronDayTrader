@@ -4,7 +4,7 @@ def classify_signal(previous_close, close, previous_vwap, current_vwap, deviatio
     """Return buy/sell only when price turns toward VWAP while still stretched."""
     if previous_close < previous_vwap * (1 - deviation_pct) and previous_close < close < current_vwap:
         return "buy"
-    if previous_close > previous_vwap * (1 + deviation_pct) and previous_vwap < close < previous_close:
+    if previous_close > previous_vwap * (1 + deviation_pct) and current_vwap < close < previous_close:
         return "sell"
     return None
 
