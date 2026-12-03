@@ -64,12 +64,14 @@ def upsert_dashboard_records(
 def replace_dashboard_records(
     record_type: str, strategy: str, rows: list[dict], key_field: str
 ) -> int:
-    (
-        get_client()
-        .table("dashboard_records")
-        .delete()
-        .eq("record_type", record_type)
-        .eq("strategy", strategy)
-        .execute()
-    )
-    return upsert_dashboard_records(record_type, strategy, rows, key_field)
+    """Atomically replace positions through a privileged PostgreSQL RPC."""
+    if record_type != "positions" or key_field != "trade_id":
+        raise ValueError("Atomic replacement is currently supported for positions only")
+    for row in rows:
+        if not row.get(key_field):
+            raise ValueError(f"Missing {key_field} for {record_type} record")
+    result = get_client().rpc(
+        "replace_strategy_positions",
+        {"p_strategy": strategy, "p_rows": rows},
+    ).execute()
+    return int(result.data or 0)
