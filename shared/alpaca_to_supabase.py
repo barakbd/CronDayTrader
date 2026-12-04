@@ -105,7 +105,11 @@ def apply_flatten_fills(strategy, rows, orders):
         # FIFO keeps allocation deterministic when a strategy has multiple
         # still-open trades in the same symbol and direction.
         candidates = sorted(
-            (row for row in rows if row["symbol"] == symbol and row["side"] == entry_side),
+            (
+                row for row in rows
+                if row["symbol"] == symbol and row["side"] == entry_side
+                and (not filled_at or row["entry_time"] <= filled_at)
+            ),
             key=lambda row: row["entry_time"],
         )
         for trade in candidates:
