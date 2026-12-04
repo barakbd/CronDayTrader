@@ -103,6 +103,29 @@ def build_position_rows(strategy, trades, latest_trades, as_of):
 
 
 
+def fetch_orders_in_windows(trading, request_type, status_type, start, end, max_per_page=500):
+    """Fetch complete order history, splitting saturated time windows."""
+    from datetime import timedelta
+    found = {}
+    pending = [(start, end)]
+    while pending:
+        window_start, window_end = pending.pop()
+        request = request_type(status=status_type.ALL, limit=max_per_page, nested=True,
+                               after=window_start, until=window_end)
+        batch = trading.get_orders(request)
+        for order in batch:
+            order_id = str(value(order, "id", "") or value(order, "client_order_id", ""))
+            if order_id:
+                found[order_id] = order
+        if len(batch) >= max_per_page:
+            span = window_end - window_start
+            if span <= timedelta(seconds=1):
+                raise RuntimeError("500 Alpaca orders in a one-second window; cannot safely paginate further.")
+            midpoint = window_start + span / 2
+            pending.extend([(window_start, midpoint), (midpoint, window_end)])
+    return list(found.values())
+
+
 def reconcile(strategy):
     # Local imports keep pure ledger functions testable without credentials.
     from alpaca.data.historical import StockHistoricalDataClient
@@ -114,7 +137,9 @@ def reconcile(strategy):
     key, secret = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
     trading = TradingClient(key, secret, paper=True)
     market_data = StockHistoricalDataClient(key, secret)
-    orders = trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, limit=500, nested=True))
+    history_start = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    history_end = datetime.now(timezone.utc)
+    orders = fetch_orders_in_windows(trading, GetOrdersRequest, QueryOrderStatus, history_start, history_end)
     trades = build_trade_rows(strategy, orders)
     symbols = sorted({r["symbol"] for r in trades if number(r["open_qty"]) > 0})
     latest = {}
