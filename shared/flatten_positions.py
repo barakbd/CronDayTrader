@@ -1,9 +1,14 @@
 """Safely cancel strategy-owned orders and flatten tagged paper-trade exposure."""
 import argparse
+import sys
 import time
+from pathlib import Path
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 NY = ZoneInfo("America/New_York")
 ACTIVE = {"new", "partially_filled", "accepted", "pending_new", "accepted_for_bidding",
