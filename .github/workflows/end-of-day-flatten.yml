@@ -1,0 +1,51 @@
+name: end-of-day-flatten
+
+on:
+  schedule:
+    # 3:50 p.m. New York time in daylight time and standard time.
+    # The script's local-time guard makes the off-season UTC entry a no-op.
+    - cron: '50 19 * * 1-5'
+    - cron: '50 20 * * 1-5'
+
+concurrency:
+  group: cron-daytrader-strategies
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  flatten:
+    name: Flatten ${{ matrix.strategy }} paper positions
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        strategy: [ORB, VWAP]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cancel strategy orders and flatten tagged exposure
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            -e ALPACA_KEY -e ALPACA_SECRET -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY \
+            ghcr.io/barakbd/crondaytrader:latest \
+            python shared/flatten_positions.py --strategy "$STRATEGY"
+        env:
+          STRATEGY: ${{ matrix.strategy }}
+          ALPACA_KEY: ${{ secrets[format('ALPACA_KEY_{0}', matrix.strategy)] }}
+          ALPACA_SECRET: ${{ secrets[format('ALPACA_SECRET_{0}', matrix.strategy)] }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+  sync-alpaca-to-supabase:
+    if: ${{ always() && !cancelled() }}
+    needs: flatten
+    uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
+    secrets: inherit
