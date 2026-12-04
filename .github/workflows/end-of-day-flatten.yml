@@ -13,10 +13,6 @@ on:
     - cron: '50 20 * * 1-5'
     - cron: '55 20 * * 1-5'
 
-concurrency:
-  group: cron-daytrader-strategies
-  cancel-in-progress: false
-
 permissions:
   contents: read
   packages: read
@@ -24,6 +20,9 @@ permissions:
 jobs:
   flatten:
     name: Flatten ${{ matrix.strategy }} paper positions
+    concurrency:
+      group: eod-flatten-${{ matrix.strategy }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: dev
     timeout-minutes: 15
