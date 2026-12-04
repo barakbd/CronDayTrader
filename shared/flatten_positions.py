@@ -260,10 +260,18 @@ def run(strategy):
                   f"Submit tagged market close {client_id}")
         try:
             close_order = trading.submit_order(request)
-        except Exception:
+        except Exception as submit_error:
             # Reuse the deterministic ID if the broker accepted the request but
             # the response was lost; do not blindly submit a second close.
-            close_order = trading.get_order_by_client_id(client_id)
+            try:
+                close_order = trading.get_order_by_client_id(client_id)
+            except Exception as lookup_error:
+                log_event(
+                    strategy, symbol, "flatten_order_error", entry_side, close_qty,
+                    f"Submit failed ({type(submit_error).__name__}); order lookup failed "
+                    f"({type(lookup_error).__name__}) for client_order_id={client_id}",
+                )
+                raise RuntimeError(f"Could not confirm EOD close order {client_id}") from submit_error
         log_event(strategy, symbol, "flatten_order_submitted", entry_side, close_qty,
                   f"Order {value(close_order, 'id', '')}; client_order_id={client_id}; "
                   f"status={norm(value(close_order, 'status'))}")
