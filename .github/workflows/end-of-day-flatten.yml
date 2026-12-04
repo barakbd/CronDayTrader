@@ -2,8 +2,10 @@ name: end-of-day-flatten
 
 on:
   schedule:
-    # 3:50 p.m. New York time in daylight time and standard time.
-    # The script's local-time guard makes the off-season UTC entry a no-op.
+    # 12:50 p.m. and 3:50 p.m. New York time, covering early closes and DST.
+    # The Alpaca clock guard makes off-season and non-close-window runs no-ops.
+    - cron: '50 16 * * 1-5'
+    - cron: '50 17 * * 1-5'
     - cron: '50 19 * * 1-5'
     - cron: '50 20 * * 1-5'
 
