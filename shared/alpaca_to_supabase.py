@@ -110,7 +110,7 @@ def apply_flatten_fills(strategy, rows, orders):
                 if row["symbol"] == symbol and row["side"] == entry_side
                 and (not filled_at or row["entry_time"] <= filled_at)
             ),
-            key=lambda row: row["entry_time"],
+            key=lambda row: (row["entry_time"], row["trade_id"]),
         )
         for trade in candidates:
             open_qty = number(trade["open_qty"])
@@ -147,7 +147,7 @@ def apply_flatten_fills(strategy, rows, orders):
 def build_trade_rows(strategy, orders):
     rows = [row for order in orders if (row := order_trade_row(strategy, order))]
     rows = apply_flatten_fills(strategy, rows, orders)
-    return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"]))
+    return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"], row["trade_id"]))
 
 
 def build_position_rows(strategy, trades, latest_trades, as_of):
