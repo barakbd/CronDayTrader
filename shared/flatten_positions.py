@@ -133,9 +133,11 @@ def cancel_strategy_orders(trading, strategy):
             except Exception:
                 pass  # Resolve fill/cancel races from the broker's order status.
             final_parent = wait_terminal(trading, order_id)
-            log_event(strategy, value(parent, "symbol", ""), "order_cancelled",
+            parent_status = norm(value(final_parent, "status"))
+            log_event(strategy, value(parent, "symbol", ""),
+                      "order_cancelled" if parent_status == "canceled" else "order_cancel_race_resolved",
                       norm(value(final_parent, "side")), value(final_parent, "qty", ""),
-                      f"Entry order {order_id} ended as {norm(value(final_parent, 'status'))}")
+                      f"Entry order {order_id} ended as {parent_status}")
 
     # Filled parents can still have live take-profit/stop-loss legs.
     for parent in parents(fetch_orders(trading), strategy):
@@ -153,9 +155,11 @@ def cancel_strategy_orders(trading, strategy):
             except Exception:
                 pass
             final = wait_terminal(trading, order_id)
-            log_event(strategy, value(parent, "symbol", ""), "order_cancelled",
+            leg_status = norm(value(final, "status"))
+            log_event(strategy, value(parent, "symbol", ""),
+                      "order_cancelled" if leg_status == "canceled" else "order_cancel_race_resolved",
                       norm(value(final, "side")), value(final, "qty", ""),
-                      f"Bracket leg {order_id} ended as {norm(value(final, 'status'))}")
+                      f"Bracket leg {order_id} ended as {leg_status}")
 
     orders = fetch_orders(trading)
     for parent in parents(orders, strategy):
@@ -167,6 +171,8 @@ def cancel_strategy_orders(trading, strategy):
 def unmanaged_order_exists(orders, symbol, strategy):
     own_prefixes = (strategy + "-", f"EOD-{strategy}-")
     for order in orders:
+        if value(order, "parent_order_id"):
+            continue  # Parent legs are inspected through the nested parent record.
         if value(order, "symbol", "") != symbol:
             continue
         client_id = str(value(order, "client_order_id", "") or "")
