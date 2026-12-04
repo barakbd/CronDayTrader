@@ -5,9 +5,13 @@ on:
     # 12:50 p.m. and 3:50 p.m. New York time, covering early closes and DST.
     # The Alpaca clock guard makes off-season and non-close-window runs no-ops.
     - cron: '50 16 * * 1-5'
+    - cron: '55 16 * * 1-5'
     - cron: '50 17 * * 1-5'
+    - cron: '55 17 * * 1-5'
     - cron: '50 19 * * 1-5'
+    - cron: '55 19 * * 1-5'
     - cron: '50 20 * * 1-5'
+    - cron: '55 20 * * 1-5'
 
 concurrency:
   group: cron-daytrader-strategies
