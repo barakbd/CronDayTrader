@@ -132,7 +132,10 @@ def cancel_strategy_orders(trading, strategy):
                 trading.cancel_order_by_id(order_id)
             except Exception:
                 pass  # Resolve fill/cancel races from the broker's order status.
-            wait_terminal(trading, order_id)
+            final_parent = wait_terminal(trading, order_id)
+            log_event(strategy, value(parent, "symbol", ""), "order_cancelled",
+                      norm(value(final_parent, "side")), value(final_parent, "qty", ""),
+                      f"Entry order {order_id} ended as {norm(value(final_parent, 'status'))}")
 
     # Filled parents can still have live take-profit/stop-loss legs.
     for parent in parents(fetch_orders(trading), strategy):
@@ -217,14 +220,22 @@ def run(strategy):
             continue
 
         close_prefix = f"EOD-{strategy}-{now.strftime('%Y%m%d')}-{symbol}-"
-        prior = [o for o in orders if str(value(o, "client_order_id", "") or "").startswith(close_prefix)]
+        all_prior_closes = [
+            o for o in orders
+            if str(value(o, "client_order_id", "") or "").startswith(f"EOD-{strategy}-")
+            and value(o, "symbol", "") == symbol
+        ]
+        if any(active(o) for o in all_prior_closes):
+            print(f"{strategy} {symbol}: an earlier end-of-day close order is still working")
+            continue
+        prior = [o for o in all_prior_closes if str(value(o, "client_order_id", "") or "").startswith(close_prefix)]
         if any(active(o) for o in prior):
             print(f"{strategy} {symbol}: an end-of-day close order is already working")
             continue
         attempt = len(prior) + 1
         client_id = f"{close_prefix}{attempt}"
         request = MarketOrderRequest(
-            symbol=symbol, qty=format(close_qty, "f"),
+            symbol=symbol, qty=float(close_qty),
             side=OrderSide.SELL if entry_side == "buy" else OrderSide.BUY,
             time_in_force=TimeInForce.DAY, client_order_id=client_id,
         )
