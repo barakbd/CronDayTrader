@@ -185,13 +185,24 @@ def run(strategy):
 
     trading = TradingClient(os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"], paper=True)
     now = datetime.now(NY)
-    # The two UTC cron entries cover DST. The off-season entry is a no-op.
-    # Never submit a DAY market order after the close (it could queue for tomorrow).
-    if now.weekday() >= 5 or not (now.hour == 15 and 45 <= now.minute < 60):
-        print(f"{strategy}: outside 3:45–4:00 p.m. New York time; no action.")
+    if now.weekday() >= 5:
+        print(f"{strategy}: weekend; no flatten orders submitted.")
         return
-    if not trading.get_clock().is_open:
+    clock = trading.get_clock()
+    if not clock.is_open:
         print(f"{strategy}: market is closed; no flatten orders submitted.")
+        return
+    next_close = value(clock, "next_close")
+    if isinstance(next_close, str):
+        next_close = datetime.fromisoformat(next_close.replace("Z", "+00:00"))
+    if next_close.tzinfo is None:
+        next_close = next_close.replace(tzinfo=timezone.utc)
+    minutes_to_close = (next_close - datetime.now(timezone.utc)).total_seconds() / 60
+    # Run only during the final 15 minutes of the live session. The schedule
+    # includes 12:50 and 3:50 p.m. New York time, including early-close days.
+    # If GitHub starts the job after the close, do not queue a DAY order for tomorrow.
+    if not 0 < minutes_to_close <= 15:
+        print(f"{strategy}: {minutes_to_close:.1f} minutes to market close; outside flatten window.")
         return
 
     orders = cancel_strategy_orders(trading, strategy)
