@@ -1,0 +1,252 @@
+"""Safely cancel strategy-owned orders and flatten tagged paper-trade exposure."""
+import argparse
+import time
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
+ACTIVE = {"new", "partially_filled", "accepted", "pending_new", "accepted_for_bidding",
+          "pending_cancel", "pending_replace", "pending_review", "held", "stopped",
+          "suspended", "calculated"}
+TERMINAL = {"filled", "canceled", "expired", "rejected", "done_for_day"}
+
+
+def value(obj, name, default=None):
+    return obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
+
+
+def norm(raw):
+    return str(raw or "").lower().split(".")[-1]
+
+
+def dec(raw):
+    try:
+        return Decimal(str(raw)) if raw not in (None, "") else Decimal("0")
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal("0")
+
+
+def active(order):
+    return norm(value(order, "status")) in ACTIVE
+
+
+def parents(orders, strategy):
+    prefix = strategy + "-"
+    return [
+        order for order in orders
+        if not value(order, "parent_order_id")
+        and str(value(order, "client_order_id", "") or "").startswith(prefix)
+    ]
+
+
+def compute_exposure(orders, strategy):
+    """Remaining filled bracket quantity, net of bracket exits and prior EOD closes."""
+    result = {}
+    for order in parents(orders, strategy):
+        if norm(value(order, "order_class")) != "bracket":
+            continue
+        symbol, side = str(value(order, "symbol", "") or ""), norm(value(order, "side"))
+        if not symbol or side not in ("buy", "sell"):
+            continue
+        exits = sum(
+            (dec(value(leg, "filled_qty")) for leg in (value(order, "legs", None) or [])
+             if norm(value(leg, "side")) != side),
+            Decimal("0"),
+        )
+        remaining = max(Decimal("0"), dec(value(order, "filled_qty")) - exits)
+        if remaining:
+            result.setdefault(symbol, {}).setdefault(side, Decimal("0"))
+            result[symbol][side] += remaining
+
+    for order in orders:
+        client_id = str(value(order, "client_order_id", "") or "")
+        if not client_id.startswith(f"EOD-{strategy}-"):
+            continue
+        symbol, close_side = str(value(order, "symbol", "") or ""), norm(value(order, "side"))
+        entry_side = "buy" if close_side == "sell" else "sell" if close_side == "buy" else ""
+        if symbol in result and entry_side:
+            result[symbol][entry_side] = max(
+                Decimal("0"), result[symbol].get(entry_side, Decimal("0"))
+                - dec(value(order, "filled_qty")),
+            )
+    return {
+        symbol: {side: qty for side, qty in sides.items() if qty > 0}
+        for symbol, sides in result.items() if any(qty > 0 for qty in sides.values())
+    }
+
+
+def safe_close_quantity(sides, position_side, position_qty):
+    if len(sides) != 1:
+        return None
+    entry_side, tagged_qty = next(iter(sides.items()))
+    expected = "long" if entry_side == "buy" else "short"
+    if norm(position_side) != expected or abs(dec(position_qty)) < tagged_qty:
+        return None
+    return tagged_qty
+
+
+def log_event(strategy, symbol, event, side="", qty="", note=""):
+    # Do not submit/cancel broker orders if the audit trail is unavailable.
+    from shared.supabase_store import insert_strategy_event
+    now = datetime.now(NY)
+    insert_strategy_event({
+        "strategy": strategy, "timestamp_ny": now.isoformat(timespec="seconds"),
+        "date": now.strftime("%Y-%m-%d"), "symbol": symbol, "event": event,
+        "side": side, "qty": str(qty) if qty != "" else None, "note": note,
+    })
+
+
+def fetch_orders(trading):
+    from alpaca.trading.enums import QueryOrderStatus
+    from alpaca.trading.requests import GetOrdersRequest
+    from shared.alpaca_to_supabase import fetch_orders_in_windows
+    return fetch_orders_in_windows(
+        trading, GetOrdersRequest, QueryOrderStatus,
+        datetime(2020, 1, 1, tzinfo=timezone.utc), datetime.now(timezone.utc),
+    )
+
+
+def wait_terminal(trading, order_id, timeout=30):
+    deadline = time.monotonic() + timeout
+    while True:
+        order = trading.get_order_by_id(order_id)
+        if norm(value(order, "status")) in TERMINAL:
+            return order
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Order {order_id} did not settle after cancellation")
+        time.sleep(1)
+
+
+def cancel_strategy_orders(trading, strategy):
+    # Cancel parent entries first; Alpaca cancels the rest of the bracket group.
+    for parent in parents(fetch_orders(trading), strategy):
+        if active(parent):
+            order_id = str(value(parent, "id", "") or "")
+            if not order_id:
+                raise RuntimeError("Active strategy order has no broker ID")
+            log_event(strategy, value(parent, "symbol", ""), "order_cancel_requested",
+                      norm(value(parent, "side")), value(parent, "qty", ""),
+                      f"Cancel strategy entry {order_id}")
+            try:
+                trading.cancel_order_by_id(order_id)
+            except Exception:
+                pass  # Resolve fill/cancel races from the broker's order status.
+            wait_terminal(trading, order_id)
+
+    # Filled parents can still have live take-profit/stop-loss legs.
+    for parent in parents(fetch_orders(trading), strategy):
+        for leg in value(parent, "legs", None) or []:
+            if not active(leg):
+                continue
+            order_id = str(value(leg, "id", "") or "")
+            if not order_id:
+                raise RuntimeError("Active strategy bracket leg has no broker ID")
+            log_event(strategy, value(parent, "symbol", ""), "order_cancel_requested",
+                      norm(value(leg, "side")), value(leg, "qty", ""),
+                      f"Cancel bracket exit leg {order_id}")
+            try:
+                trading.cancel_order_by_id(order_id)
+            except Exception:
+                pass
+            final = wait_terminal(trading, order_id)
+            log_event(strategy, value(parent, "symbol", ""), "order_cancelled",
+                      norm(value(final, "side")), value(final, "qty", ""),
+                      f"Bracket leg {order_id} ended as {norm(value(final, 'status'))}")
+
+    orders = fetch_orders(trading)
+    for parent in parents(orders, strategy):
+        if active(parent) or any(active(leg) for leg in (value(parent, "legs", None) or [])):
+            raise RuntimeError(f"Strategy {strategy} still has an active order for {value(parent, 'symbol', '')}")
+    return orders
+
+
+def unmanaged_order_exists(orders, symbol, strategy):
+    own_prefixes = (strategy + "-", f"EOD-{strategy}-")
+    for order in orders:
+        if value(order, "symbol", "") != symbol:
+            continue
+        client_id = str(value(order, "client_order_id", "") or "")
+        if client_id.startswith(own_prefixes):
+            continue
+        if active(order) or any(active(leg) for leg in (value(order, "legs", None) or [])):
+            return True
+    return False
+
+
+def run(strategy):
+    import os
+    from alpaca.trading.client import TradingClient
+    from alpaca.trading.enums import OrderSide, TimeInForce
+    from alpaca.trading.requests import MarketOrderRequest
+
+    trading = TradingClient(os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"], paper=True)
+    now = datetime.now(NY)
+    # The two UTC cron entries cover DST. The off-season entry is a no-op.
+    # Never submit a DAY market order after the close (it could queue for tomorrow).
+    if now.weekday() >= 5 or not (now.hour == 15 and 45 <= now.minute < 60):
+        print(f"{strategy}: outside 3:45–4:00 p.m. New York time; no action.")
+        return
+    if not trading.get_clock().is_open:
+        print(f"{strategy}: market is closed; no flatten orders submitted.")
+        return
+
+    orders = cancel_strategy_orders(trading, strategy)
+    exposure = compute_exposure(orders, strategy)
+    positions = {str(value(p, "symbol", "")): p for p in trading.get_all_positions()}
+
+    for symbol, sides in sorted(exposure.items()):
+        if len(sides) != 1:
+            log_event(strategy, symbol, "flatten_skipped", qty=sum(sides.values()),
+                      note="Conflicting long/short tagged exposure; Alpaca positions are netted by symbol")
+            continue
+        entry_side, tagged_qty = next(iter(sides.items()))
+        position = positions.get(symbol)
+        if position is None:
+            log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
+                      "Tagged open trade has no matching broker position")
+            continue
+        close_qty = safe_close_quantity(sides, value(position, "side"), value(position, "qty"))
+        if close_qty is None:
+            log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
+                      "Net broker position side/quantity does not safely cover tagged strategy exposure")
+            continue
+        if unmanaged_order_exists(orders, symbol, strategy):
+            log_event(strategy, symbol, "flatten_skipped", entry_side, close_qty,
+                      "Another non-strategy order is still working for this symbol")
+            continue
+
+        close_prefix = f"EOD-{strategy}-{now.strftime('%Y%m%d')}-{symbol}-"
+        prior = [o for o in orders if str(value(o, "client_order_id", "") or "").startswith(close_prefix)]
+        if any(active(o) for o in prior):
+            print(f"{strategy} {symbol}: an end-of-day close order is already working")
+            continue
+        attempt = len(prior) + 1
+        client_id = f"{close_prefix}{attempt}"
+        request = MarketOrderRequest(
+            symbol=symbol, qty=format(close_qty, "f"),
+            side=OrderSide.SELL if entry_side == "buy" else OrderSide.BUY,
+            time_in_force=TimeInForce.DAY, client_order_id=client_id,
+        )
+        log_event(strategy, symbol, "flatten_order_intent", entry_side, close_qty,
+                  f"Submit tagged market close {client_id}")
+        try:
+            close_order = trading.submit_order(request)
+        except Exception:
+            # Reuse the deterministic ID if the broker accepted the request but
+            # the response was lost; do not blindly submit a second close.
+            close_order = trading.get_order_by_client_id(client_id)
+        log_event(strategy, symbol, "flatten_order_submitted", entry_side, close_qty,
+                  f"Order {value(close_order, 'id', '')}; client_order_id={client_id}; "
+                  f"status={norm(value(close_order, 'status'))}")
+        print(f"{strategy} {symbol}: submitted {close_qty} share close ({client_id})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Strategy-scoped end-of-day paper-position flattening")
+    parser.add_argument("--strategy", choices=("ORB", "VWAP"), required=True)
+    run(parser.parse_args().strategy)
+
+
+if __name__ == "__main__":
+    main()
