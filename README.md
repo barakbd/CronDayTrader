@@ -53,6 +53,13 @@ For a single-strategy manual run, open **Actions → manual-strategy → Run wor
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
+## End-of-day position flattening
+
+The scheduled workflow `.github/workflows/end-of-day-flatten.yml` runs at approximately **3:50 p.m. New York time** on weekdays. Two UTC cron entries cover daylight and standard time; a local-time guard makes the off-season invocation a no-op and prevents a delayed run from submitting a DAY order after the market close. The job runs separately with the ORB and VWAP paper-account credentials, cancels only that strategy's tagged entry orders and active bracket exit legs, then submits a market close for the remaining filled quantity attributable to that strategy. It logs cancellation requests, cancellations, and flatten intents/submissions to `strategy_events`, then refreshes the dashboard ledger.
+
+**Important account-safety limitation:** Alpaca positions are netted by symbol; they are not separate lots tagged by `client_order_id`. The job therefore never calls an account-wide close. It closes only the quantity calculated from that strategy's tagged bracket fills, and fails closed (logging `flatten_skipped`) if the broker's net side/quantity does not safely cover that exposure or another order is still working in the symbol. If both strategies share an account and have opposing exposure in the same symbol, the job skips that symbol rather than guessing which strategy owns the net position. A submitted market close is not proof of a fill; verify the final order status and dashboard position after each run.
+
+
 ### Supabase data model
 
 The `shared/` directory contains reusable strategy and reporting code. Runtime event and dashboard records are stored in Supabase rather than committed CSV files. The shared `supabase_store.py` uses the official Supabase Python SDK; the SDK is installed in the shared Docker image used by strategy and sync workflows.
@@ -130,6 +137,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 container-image/Dockerfile                     Python 3.12 runtime image definition
 container-image/requirements.txt               Container Python dependencies
 .github/workflows/cron-strategy-all.yml           Scheduled parallel ORB + VWAP workflow
+.github/workflows/end-of-day-flatten.yml          Scheduled strategy-scoped EOD flattening
 .github/workflows/manual-strategy.yml              Shared/manual single-strategy workflow
 .github/workflows/manual-sync-alpaca-to-supabase.yml  Shared/manual read-only Alpaca-to-Supabase sync
 .github/workflows/manual-update-pages-dashboard.yml  Shared GitHub Pages deployment
@@ -138,6 +146,8 @@ strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
 shared/symbols.yml                            Shared symbols and risk configuration
 shared/alpaca_to_supabase.py                   Read-only broker fill/position reconciliation
+shared/flatten_positions.py                   Strategy-scoped EOD order cancellation and flattening
+shared/test_flatten_positions.py              EOD flatten exposure calculation tests
 shared/publish_account_snapshot.py           Read-only public account balance snapshot
 shared/test_alpaca_to_supabase.py              Reconciliation unit tests
 index.html                                   Dashboard
