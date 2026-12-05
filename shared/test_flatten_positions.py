@@ -107,9 +107,7 @@ class FlattenExposureTests(unittest.TestCase):
             qqq.status = "canceled"
             return qqq
 
-        with patch("flatten_positions.fetch_orders", return_value=[spy, qqq]), \\
-             patch("flatten_positions.wait_terminal", side_effect=settle), \\
-             patch("flatten_positions.log_event", return_value=True):
+        with patch("flatten_positions.fetch_orders", return_value=[spy, qqq]), patch("flatten_positions.wait_terminal", side_effect=settle), patch("flatten_positions.log_event", return_value=True):
             orders, blocked = cancel_strategy_orders(trading, "ORB")
 
         self.assertEqual(blocked, {"SPY"})
