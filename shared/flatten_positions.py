@@ -205,6 +205,7 @@ def next_close_attempt(prior_orders, close_prefix):
         if str(value(order, "client_order_id", "") or "").startswith(close_prefix)
     ]) + 1
 
+
 def unmanaged_order_exists(orders, symbol, strategy):
     own_prefixes = (strategy + "-", f"EOD-{strategy}-")
     for order in orders:
@@ -262,67 +263,67 @@ def run(strategy):
 
 
 def _flatten_symbol(trading, strategy, now, orders, positions, symbol, sides,
-                    OrderSide, TimeInForce, MarketOrderRequest):
-        if len(sides) != 1:
-            log_event(strategy, symbol, "flatten_skipped", qty=sum(sides.values()),
-                      note="Conflicting long/short tagged exposure; Alpaca positions are netted by symbol")
-            return
-        entry_side, tagged_qty = next(iter(sides.items()))
-        position = positions.get(symbol)
-        if position is None:
-            log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
-                      "Tagged open trade has no matching broker position")
-            return
-        close_qty = safe_close_quantity(sides, value(position, "side"), value(position, "qty"))
-        if close_qty is None:
-            log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
-                      "Net broker position side/quantity does not safely cover tagged strategy exposure")
-            return
-        if unmanaged_order_exists(orders, symbol, strategy):
-            log_event(strategy, symbol, "flatten_skipped", entry_side, close_qty,
-                      "Another non-strategy order is still working for this symbol")
-            return
+                OrderSide, TimeInForce, MarketOrderRequest):
+    if len(sides) != 1:
+        log_event(strategy, symbol, "flatten_skipped", qty=sum(sides.values()),
+                  note="Conflicting long/short tagged exposure; Alpaca positions are netted by symbol")
+        return
+    entry_side, tagged_qty = next(iter(sides.items()))
+    position = positions.get(symbol)
+    if position is None:
+        log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
+                  "Tagged open trade has no matching broker position")
+        return
+    close_qty = safe_close_quantity(sides, value(position, "side"), value(position, "qty"))
+    if close_qty is None:
+        log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
+                  "Net broker position side/quantity does not safely cover tagged strategy exposure")
+        return
+    if unmanaged_order_exists(orders, symbol, strategy):
+        log_event(strategy, symbol, "flatten_skipped", entry_side, close_qty,
+                  "Another non-strategy order is still working for this symbol")
+        return
 
-        close_prefix = f"EOD-{strategy}-{now.strftime('%Y%m%d')}-{symbol}-"
-        all_prior_closes = [
-            o for o in orders
-            if str(value(o, "client_order_id", "") or "").startswith(f"EOD-{strategy}-")
-            and value(o, "symbol", "") == symbol
-        ]
-        if any(active(o) for o in all_prior_closes):
-            print(f"{strategy} {symbol}: an earlier end-of-day close order is still working")
-            return
-        prior = [o for o in all_prior_closes if str(value(o, "client_order_id", "") or "").startswith(close_prefix)]
-        if any(active(o) for o in prior):
-            print(f"{strategy} {symbol}: an end-of-day close order is already working")
-            return
-        attempt = next_close_attempt(prior, close_prefix)
-        client_id = f"{close_prefix}{attempt}"
-        request = MarketOrderRequest(
-            symbol=symbol, qty=float(close_qty),
-            side=OrderSide.SELL if entry_side == "buy" else OrderSide.BUY,
-            time_in_force=TimeInForce.DAY, client_order_id=client_id,
-        )
-        log_event(strategy, symbol, "flatten_order_intent", entry_side, close_qty,
-                  f"Submit tagged market close {client_id}")
+    close_prefix = f"EOD-{strategy}-{now.strftime('%Y%m%d')}-{symbol}-"
+    all_prior_closes = [
+        o for o in orders
+        if str(value(o, "client_order_id", "") or "").startswith(f"EOD-{strategy}-")
+        and value(o, "symbol", "") == symbol
+    ]
+    if any(active(o) for o in all_prior_closes):
+        print(f"{strategy} {symbol}: an earlier end-of-day close order is still working")
+        return
+    prior = [o for o in all_prior_closes if str(value(o, "client_order_id", "") or "").startswith(close_prefix)]
+    if any(active(o) for o in prior):
+        print(f"{strategy} {symbol}: an end-of-day close order is already working")
+        return
+    attempt = next_close_attempt(prior, close_prefix)
+    client_id = f"{close_prefix}{attempt}"
+    request = MarketOrderRequest(
+        symbol=symbol, qty=float(close_qty),
+        side=OrderSide.SELL if entry_side == "buy" else OrderSide.BUY,
+        time_in_force=TimeInForce.DAY, client_order_id=client_id,
+    )
+    log_event(strategy, symbol, "flatten_order_intent", entry_side, close_qty,
+              f"Submit tagged market close {client_id}")
+    try:
+        close_order = trading.submit_order(request)
+    except Exception as submit_error:
+        # Reuse the deterministic ID if the broker accepted the request but
+        # the response was lost; do not blindly submit a second close.
         try:
-            close_order = trading.submit_order(request)
-        except Exception as submit_error:
-            # Reuse the deterministic ID if the broker accepted the request but
-            # the response was lost; do not blindly submit a second close.
-            try:
-                close_order = trading.get_order_by_client_id(client_id)
-            except Exception as lookup_error:
-                log_event(
-                    strategy, symbol, "flatten_order_error", entry_side, close_qty,
-                    f"Submit failed ({type(submit_error).__name__}); order lookup failed "
-                    f"({type(lookup_error).__name__}) for client_order_id={client_id}",
-                )
-                raise RuntimeError(f"Could not confirm EOD close order {client_id}") from submit_error
-        log_event(strategy, symbol, "flatten_order_submitted", entry_side, close_qty,
-                  f"Order {value(close_order, 'id', '')}; client_order_id={client_id}; "
-                  f"status={norm(value(close_order, 'status'))}")
-        print(f"{strategy} {symbol}: submitted {close_qty} share close ({client_id})")
+            close_order = trading.get_order_by_client_id(client_id)
+        except Exception as lookup_error:
+            log_event(
+                strategy, symbol, "flatten_order_error", entry_side, close_qty,
+                f"Submit failed ({type(submit_error).__name__}); order lookup failed "
+                f"({type(lookup_error).__name__}) for client_order_id={client_id}",
+            )
+            raise RuntimeError(f"Could not confirm EOD close order {client_id}") from submit_error
+    log_event(strategy, symbol, "flatten_order_submitted", entry_side, close_qty,
+              f"Order {value(close_order, 'id', '')}; client_order_id={client_id}; "
+              f"status={norm(value(close_order, 'status'))}")
+    print(f"{strategy} {symbol}: submitted {close_qty} share close ({client_id})")
 
 
 def main():
