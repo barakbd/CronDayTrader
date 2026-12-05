@@ -16,10 +16,7 @@ on:
     - cron: '30 20 * * 1-5'
     - cron: '40 20 * * 1-5'
     - cron: '50 20 * * 1-5'
-    # One reconciliation ten minutes after each possible close.
-    - cron: '10 17 * * 1-5'
-    - cron: '10 18 * * 1-5'
-    - cron: '10 20 * * 1-5'
+    # A single daily reconciliation after the latest possible NYSE close.
     - cron: '10 21 * * 1-5'
 
 permissions:
@@ -61,7 +58,7 @@ jobs:
   sync-alpaca-to-supabase:
     if: >-
       ${{ always() && !cancelled() &&
-        contains(fromJSON('["10 17 * * 1-5","10 18 * * 1-5","10 20 * * 1-5","10 21 * * 1-5"]'), github.event.schedule) }}
+        github.event.schedule == '10 21 * * 1-5' }}
     needs: flatten
     uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
     secrets: inherit
