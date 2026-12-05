@@ -266,22 +266,22 @@ def _flatten_symbol(trading, strategy, now, orders, positions, symbol, sides,
         if len(sides) != 1:
             log_event(strategy, symbol, "flatten_skipped", qty=sum(sides.values()),
                       note="Conflicting long/short tagged exposure; Alpaca positions are netted by symbol")
-            continue
+            return
         entry_side, tagged_qty = next(iter(sides.items()))
         position = positions.get(symbol)
         if position is None:
             log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
                       "Tagged open trade has no matching broker position")
-            continue
+            return
         close_qty = safe_close_quantity(sides, value(position, "side"), value(position, "qty"))
         if close_qty is None:
             log_event(strategy, symbol, "flatten_skipped", entry_side, tagged_qty,
                       "Net broker position side/quantity does not safely cover tagged strategy exposure")
-            continue
+            return
         if unmanaged_order_exists(orders, symbol, strategy):
             log_event(strategy, symbol, "flatten_skipped", entry_side, close_qty,
                       "Another non-strategy order is still working for this symbol")
-            continue
+            return
 
         close_prefix = f"EOD-{strategy}-{now.strftime('%Y%m%d')}-{symbol}-"
         all_prior_closes = [
@@ -291,11 +291,11 @@ def _flatten_symbol(trading, strategy, now, orders, positions, symbol, sides,
         ]
         if any(active(o) for o in all_prior_closes):
             print(f"{strategy} {symbol}: an earlier end-of-day close order is still working")
-            continue
+            return
         prior = [o for o in all_prior_closes if str(value(o, "client_order_id", "") or "").startswith(close_prefix)]
         if any(active(o) for o in prior):
             print(f"{strategy} {symbol}: an end-of-day close order is already working")
-            continue
+            return
         attempt = next_close_attempt(prior, close_prefix)
         client_id = f"{close_prefix}{attempt}"
         request = MarketOrderRequest(
