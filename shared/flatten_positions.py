@@ -92,14 +92,23 @@ def safe_close_quantity(sides, position_side, position_qty):
 
 
 def log_event(strategy, symbol, event, side="", qty="", note=""):
-    # Do not submit/cancel broker orders if the audit trail is unavailable.
-    from shared.supabase_store import insert_strategy_event
-    now = datetime.now(NY)
-    insert_strategy_event({
-        "strategy": strategy, "timestamp_ny": now.isoformat(timespec="seconds"),
-        "date": now.strftime("%Y-%m-%d"), "symbol": symbol, "event": event,
-        "side": side, "qty": str(qty) if qty != "" else None, "note": note,
-    })
+    """Best-effort audit logging: a Supabase outage must not block risk reduction."""
+    try:
+        from shared.supabase_store import insert_strategy_event
+        now = datetime.now(NY)
+        insert_strategy_event({
+            "strategy": strategy, "timestamp_ny": now.isoformat(timespec="seconds"),
+            "date": now.strftime("%Y-%m-%d"), "symbol": symbol, "event": event,
+            "side": side, "qty": str(qty) if qty != "" else None, "note": note,
+        })
+        return True
+    except Exception as exc:
+        print(
+            f"WARNING: could not write {event} audit event for "
+            f"{strategy}/{symbol or '-'} ({type(exc).__name__}); continuing risk-control path.",
+            file=sys.stderr,
+        )
+        return False
 
 
 def fetch_orders(trading):
@@ -124,54 +133,77 @@ def wait_terminal(trading, order_id, timeout=30):
 
 
 def cancel_strategy_orders(trading, strategy):
-    # Cancel parent entries first; Alpaca cancels the rest of the bracket group.
+    """Cancel strategy orders independently; return fresh orders and blocked symbols."""
+    blocked_symbols = set()
+
+    # Cancel parent entries first. A timeout for one symbol must not stop others.
     for parent in parents(fetch_orders(trading), strategy):
-        if active(parent):
-            order_id = str(value(parent, "id", "") or "")
+        if not active(parent):
+            continue
+        symbol = str(value(parent, "symbol", "") or "")
+        order_id = str(value(parent, "id", "") or "")
+        try:
             if not order_id:
                 raise RuntimeError("Active strategy order has no broker ID")
-            log_event(strategy, value(parent, "symbol", ""), "order_cancel_requested",
+            log_event(strategy, symbol, "order_cancel_requested",
                       norm(value(parent, "side")), value(parent, "qty", ""),
                       f"Cancel strategy entry {order_id}")
             try:
                 trading.cancel_order_by_id(order_id)
             except Exception:
-                pass  # Resolve fill/cancel races from the broker's order status.
+                pass
             final_parent = wait_terminal(trading, order_id)
             parent_status = norm(value(final_parent, "status"))
-            log_event(strategy, value(parent, "symbol", ""),
+            log_event(strategy, symbol,
                       "order_cancelled" if parent_status == "canceled" else "order_cancel_race_resolved",
                       norm(value(final_parent, "side")), value(final_parent, "qty", ""),
                       f"Entry order {order_id} ended as {parent_status}")
+        except Exception as exc:
+            blocked_symbols.add(symbol)
+            print(f"{strategy} {symbol}: entry cancellation unresolved ({type(exc).__name__}); skipping this symbol.")
 
-    # Filled parents can still have live take-profit/stop-loss legs.
+    # Filled parents may still have live take-profit/stop-loss legs.
     for parent in parents(fetch_orders(trading), strategy):
+        symbol = str(value(parent, "symbol", "") or "")
         for leg in value(parent, "legs", None) or []:
             if not active(leg):
                 continue
             order_id = str(value(leg, "id", "") or "")
-            if not order_id:
-                raise RuntimeError("Active strategy bracket leg has no broker ID")
-            log_event(strategy, value(parent, "symbol", ""), "order_cancel_requested",
-                      norm(value(leg, "side")), value(leg, "qty", ""),
-                      f"Cancel bracket exit leg {order_id}")
             try:
-                trading.cancel_order_by_id(order_id)
-            except Exception:
-                pass
-            final = wait_terminal(trading, order_id)
-            leg_status = norm(value(final, "status"))
-            log_event(strategy, value(parent, "symbol", ""),
-                      "order_cancelled" if leg_status == "canceled" else "order_cancel_race_resolved",
-                      norm(value(final, "side")), value(final, "qty", ""),
-                      f"Bracket leg {order_id} ended as {leg_status}")
+                if not order_id:
+                    raise RuntimeError("Active strategy bracket leg has no broker ID")
+                log_event(strategy, symbol, "order_cancel_requested",
+                          norm(value(leg, "side")), value(leg, "qty", ""),
+                          f"Cancel bracket exit leg {order_id}")
+                try:
+                    trading.cancel_order_by_id(order_id)
+                except Exception:
+                    pass
+                final = wait_terminal(trading, order_id)
+                leg_status = norm(value(final, "status"))
+                log_event(strategy, symbol,
+                          "order_cancelled" if leg_status == "canceled" else "order_cancel_race_resolved",
+                          norm(value(final, "side")), value(final, "qty", ""),
+                          f"Bracket leg {order_id} ended as {leg_status}")
+            except Exception as exc:
+                blocked_symbols.add(symbol)
+                print(f"{strategy} {symbol}: bracket-leg cancellation unresolved ({type(exc).__name__}); skipping this symbol.")
 
     orders = fetch_orders(trading)
     for parent in parents(orders, strategy):
         if active(parent) or any(active(leg) for leg in (value(parent, "legs", None) or [])):
-            raise RuntimeError(f"Strategy {strategy} still has an active order for {value(parent, 'symbol', '')}")
-    return orders
+            symbol = str(value(parent, "symbol", "") or "")
+            blocked_symbols.add(symbol)
+            print(f"{strategy} {symbol}: an order remains active after cancellation; skipping this symbol.")
+    return orders, blocked_symbols
 
+
+def next_close_attempt(prior_orders, close_prefix):
+    """Return the next deterministic client-order attempt number for this session."""
+    return len([
+        order for order in prior_orders
+        if str(value(order, "client_order_id", "") or "").startswith(close_prefix)
+    ]) + 1
 
 def unmanaged_order_exists(orders, symbol, strategy):
     own_prefixes = (strategy + "-", f"EOD-{strategy}-")
@@ -209,18 +241,28 @@ def run(strategy):
     if next_close.tzinfo is None:
         next_close = next_close.replace(tzinfo=timezone.utc)
     minutes_to_close = (next_close - datetime.now(timezone.utc)).total_seconds() / 60
-    # Run only during the final 15 minutes of the live session. The schedule
-    # includes 12:50 and 3:50 p.m. New York time, including early-close days.
-    # If GitHub starts the job after the close, do not queue a DAY order for tomorrow.
-    if not 0 < minutes_to_close <= 15:
+    # Run during the final 35 minutes. Multiple scheduled attempts provide
+    # resilience to delayed GitHub runners; post-close runs remain no-ops.
+    if not 0 < minutes_to_close <= 35:
         print(f"{strategy}: {minutes_to_close:.1f} minutes to market close; outside flatten window.")
         return
 
-    orders = cancel_strategy_orders(trading, strategy)
+    orders, blocked_symbols = cancel_strategy_orders(trading, strategy)
     exposure = compute_exposure(orders, strategy)
     positions = {str(value(p, "symbol", "")): p for p in trading.get_all_positions()}
 
     for symbol, sides in sorted(exposure.items()):
+        if symbol in blocked_symbols:
+            continue
+        try:
+            _flatten_symbol(trading, strategy, now, orders, positions, symbol, sides,
+                            OrderSide, TimeInForce, MarketOrderRequest)
+        except Exception as exc:
+            print(f"{strategy} {symbol}: flatten attempt failed ({type(exc).__name__}); continuing with other symbols.")
+
+
+def _flatten_symbol(trading, strategy, now, orders, positions, symbol, sides,
+                    OrderSide, TimeInForce, MarketOrderRequest):
         if len(sides) != 1:
             log_event(strategy, symbol, "flatten_skipped", qty=sum(sides.values()),
                       note="Conflicting long/short tagged exposure; Alpaca positions are netted by symbol")
@@ -254,7 +296,7 @@ def run(strategy):
         if any(active(o) for o in prior):
             print(f"{strategy} {symbol}: an end-of-day close order is already working")
             continue
-        attempt = len(prior) + 1
+        attempt = next_close_attempt(prior, close_prefix)
         client_id = f"{close_prefix}{attempt}"
         request = MarketOrderRequest(
             symbol=symbol, qty=float(close_qty),
