@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from alpaca_to_supabase import order_trade_row, build_position_rows
+from alpaca_to_supabase import order_trade_row, build_position_rows, build_trade_rows
 
 
 def order(strategy, side, legs):
@@ -35,6 +35,43 @@ class ReconcileTests(unittest.TestCase):
 
     def test_other_strategy_order_is_excluded(self):
         self.assertIsNone(order_trade_row("ORB", order("VWAP", "buy", [leg("sell", 10, 102)])))
+
+    def test_tagged_eod_fill_reduces_open_trade_and_updates_realized_pnl(self):
+        parent = order("ORB", "buy", [leg("sell", 2, 99)])
+        close = SimpleNamespace(
+            client_order_id="EOD-ORB-20261203-SPY-1", parent_order_id=None,
+            symbol="SPY", side="sell", filled_qty="3", filled_avg_price="101",
+            filled_at="2026-12-03T20:00:00Z", order_class="simple",
+        )
+        row = build_trade_rows("ORB", [parent, close])[0]
+        self.assertEqual(row["exit_qty"], "5")
+        self.assertEqual(row["open_qty"], "5")
+        self.assertEqual(row["exit_avg_price"], "100.2000")
+        self.assertEqual(row["realized_pnl_gross"], "1.00")
+        self.assertEqual(row["status"], "partially_closed")
+
+    def test_tagged_eod_fill_can_close_trade_completely(self):
+        parent = order("ORB", "buy", [leg("sell", 2, 99)])
+        close = SimpleNamespace(
+            client_order_id="EOD-ORB-20261203-SPY-1", parent_order_id=None,
+            symbol="SPY", side="sell", filled_qty="8", filled_avg_price="101",
+            filled_at="2026-12-03T20:00:00Z", order_class="simple",
+        )
+        row = build_trade_rows("ORB", [parent, close])[0]
+        self.assertEqual(row["exit_qty"], "10")
+        self.assertEqual(row["open_qty"], "0")
+        self.assertEqual(row["status"], "closed")
+
+    def test_other_strategy_eod_fill_does_not_change_trade(self):
+        parent = order("ORB", "buy", [])
+        close = SimpleNamespace(
+            client_order_id="EOD-VWAP-20261203-SPY-1", parent_order_id=None,
+            symbol="SPY", side="sell", filled_qty="10", filled_avg_price="101",
+            filled_at="2026-12-03T20:00:00Z", order_class="simple",
+        )
+        row = build_trade_rows("ORB", [parent, close])[0]
+        self.assertEqual(row["exit_qty"], "0")
+        self.assertEqual(row["open_qty"], "10")
 
     def test_unfilled_parent_is_ignored(self):
         parent = order("ORB", "buy", [])

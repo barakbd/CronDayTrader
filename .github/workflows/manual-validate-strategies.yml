@@ -23,12 +23,12 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/publish_account_snapshot.py shared/test_alpaca_to_supabase.py
-      - name: Test trade reconciliation calculations (no broker calls)
+            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
+      - name: Test reconciliation and flatten calculations (no broker calls)
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            python -m unittest discover -s shared -p 'test_alpaca_to_supabase.py' -v
+            python -m unittest discover -s shared -p 'test_*.py' -v
       - name: Validate shared configuration
         run: |
           docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \

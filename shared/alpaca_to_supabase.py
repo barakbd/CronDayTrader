@@ -75,9 +75,79 @@ def order_trade_row(strategy, order):
     }
 
 
+def apply_flatten_fills(strategy, rows, orders):
+    """Apply tagged standalone EOD market-order fills to open bracket trades.
+
+    Alpaca positions are netted by symbol, so the close order is allocated FIFO
+    across this strategy's matching open trade rows. Only broker-reported fills
+    are applied; submitted or still-open close orders do not reduce open_qty.
+    """
+    close_prefix = f"EOD-{strategy}-"
+    close_orders = sorted(
+        (
+            order for order in orders
+            if str(value(order, "client_order_id", "") or "").startswith(close_prefix)
+            and not value(order, "parent_order_id")
+            and number(value(order, "filled_qty")) > 0
+            and number(value(order, "filled_avg_price")) > 0
+        ),
+        key=lambda order: str(value(order, "filled_at", "") or ""),
+    )
+    for order in close_orders:
+        symbol = str(value(order, "symbol", "") or "")
+        close_side = str(value(order, "side", "")).lower().split(".")[-1]
+        entry_side = "buy" if close_side == "sell" else "sell" if close_side == "buy" else ""
+        if not symbol or not entry_side:
+            continue
+        remaining_fill = number(value(order, "filled_qty"))
+        fill_price = number(value(order, "filled_avg_price"))
+        filled_at = str(value(order, "filled_at", "") or "")
+        # FIFO keeps allocation deterministic when a strategy has multiple
+        # still-open trades in the same symbol and direction.
+        candidates = sorted(
+            (
+                row for row in rows
+                if row["symbol"] == symbol and row["side"] == entry_side
+                and (not filled_at or row["entry_time"] <= filled_at)
+            ),
+            key=lambda row: (row["entry_time"], row["trade_id"]),
+        )
+        for trade in candidates:
+            open_qty = number(trade["open_qty"])
+            if open_qty <= 0 or remaining_fill <= 0:
+                continue
+            allocated = min(open_qty, remaining_fill)
+            old_exit_qty = number(trade["exit_qty"])
+            old_exit_avg = number(trade["exit_avg_price"])
+            new_exit_qty = old_exit_qty + allocated
+            new_exit_notional = old_exit_qty * old_exit_avg + allocated * fill_price
+            new_exit_avg = new_exit_notional / new_exit_qty
+            entry_price = number(trade["entry_price"])
+            entry_qty = number(trade["entry_qty"])
+            new_open_qty = max(0.0, entry_qty - new_exit_qty)
+            realized = (
+                (new_exit_avg - entry_price) if entry_side == "buy"
+                else (entry_price - new_exit_avg)
+            ) * new_exit_qty
+            trade["exit_qty"] = f"{new_exit_qty:g}"
+            trade["open_qty"] = f"{new_open_qty:g}"
+            trade["exit_avg_price"] = f"{new_exit_avg:.4f}"
+            trade["realized_pnl_gross"] = f"{realized:.2f}"
+            trade["status"] = (
+                "closed" if new_open_qty <= 0
+                else "partially_closed" if new_exit_qty > 0
+                else "open"
+            )
+            if filled_at:
+                trade["exit_time"] = max(trade["exit_time"], filled_at)
+            remaining_fill -= allocated
+    return rows
+
+
 def build_trade_rows(strategy, orders):
     rows = [row for order in orders if (row := order_trade_row(strategy, order))]
-    return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"]))
+    rows = apply_flatten_fills(strategy, rows, orders)
+    return sorted(rows, key=lambda row: (row["entry_time"], row["symbol"], row["trade_id"]))
 
 
 def build_position_rows(strategy, trades, latest_trades, as_of):

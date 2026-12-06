@@ -43,7 +43,7 @@ Alpaca credentials remain in the `dev` GitHub Actions environment and are passed
 
 ## Manual strategy validation
 
-The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline P/L calculation tests, and the shared symbols/risk configuration. It does not depend on generated CSV files or contact Alpaca. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
+The manual-only workflow `.github/workflows/manual-validate-strategies.yml` is available under **Actions → manual-validate-strategies → Run workflow**. It checks Python syntax, offline trade-reconciliation and flatten-exposure tests, and the shared symbols/risk configuration. It does not depend on generated CSV files or contact Alpaca. It is manual-only, uses no Alpaca secrets, and does not connect to a broker or submit orders.
 
 ## Running strategies
 
@@ -53,13 +53,20 @@ For a single-strategy manual run, open **Actions → manual-strategy → Run wor
 
 A manual strategy run executes a paper-trading bot; it is not merely a dashboard refresh. Only run it when you intend to run the strategy.
 
+## End-of-day position flattening
+
+The scheduled workflow `.github/workflows/end-of-day-flatten.yml` checks for a live market close during the final 15 minutes of the session. Its UTC schedules cover **12:50 p.m. and 12:55 p.m.** (early-close sessions) and **3:50 p.m. and 3:55 p.m. New York time** (regular sessions), in daylight and standard time. The second invocation retries a rejected close or one canceled after a partial fill; an already-working close order is never duplicated. The Alpaca market clock determines whether a scheduled invocation is actually within 15 minutes of that day's close; other invocations are no-ops. A delayed run after the market close never submits a DAY order that could queue for the next session. The job runs separately with the ORB and VWAP paper-account credentials, cancels only that strategy's tagged entry orders and active bracket exit legs, then submits a market close for the remaining filled quantity attributable to that strategy. It logs cancellation requests, cancellations, and flatten intents/submissions to `strategy_events`, then refreshes the dashboard ledger.
+
+**Important account-safety limitation:** Alpaca positions are netted by symbol; they are not separate lots tagged by `client_order_id`. The job therefore never calls an account-wide close. It closes only the quantity calculated from that strategy's tagged bracket fills, and fails closed (logging `flatten_skipped`) if the broker's net side/quantity does not safely cover that exposure or another order is still working in the symbol. If both strategies share an account and have opposing exposure in the same symbol, the job skips that symbol rather than guessing which strategy owns the net position. A submitted market close is not proof of a fill; verify the final order status and dashboard position after each run.
+
+
 ### Supabase data model
 
-The `shared/` directory contains reusable strategy and reporting code. Runtime event and dashboard records are stored in Supabase rather than committed CSV files. The shared `supabase_store.py` uses the official Supabase Python SDK; the SDK is installed in the shared Docker image used by strategy and sync workflows.
+The `shared/` directory contains reusable strategy and reporting code. Runtime event and dashboard records are stored in Supabase rather than committed CSV files. The shared `supabase_store.py` uses the official Supabase Python SDK; the SDK is installed in the shared Docker image used by strategy, sync, and flatten workflows.
 
 Strategy decisions are stored in Supabase table `strategy_events`; Alpaca-derived trade, position, and account records are stored separately in `dashboard_records`. The browser reads these records directly using the Supabase publishable key. Bots and synchronization jobs write using the server-side `SUPABASE_SERVICE_ROLE_KEY`; that key is never included in Pages or browser JavaScript. Run `supabase/schema.sql` once in the Supabase SQL Editor to create the tables and public read-only policies.
 
-New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. The read-only `manual-sync-alpaca-to-supabase.yml` workflow runs the reconciliation and account-snapshot scripts in the shared Docker image. It retrieves broker order history and latest market marks, then upserts trade, position, and account records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
+New bracket orders are tagged with an ORB or VWAP client-order ID so fills remain attributable even if both API keys access the same paper account. The `manual-sync-alpaca-to-supabase.yml` workflow runs the reconciliation and account-snapshot scripts in the shared Docker image. The reconciler applies filled, strategy-tagged EOD market closes to matching open trade rows in FIFO entry order; unfilled close orders do not reduce reported exposure. It retrieves broker order history and latest market marks, then upserts trade, position, and account records into Supabase. Realized P/L is calculated from reported fills and is gross before fees. Unrealized P/L is marked per remaining strategy-tagged trade quantity using the latest IEX trade price; it is an estimate, not an account-statement value. Historical bracket orders created before this tagging change are not attributed to either strategy and will not appear in the new ledger. Unfilled orders are not counted as trades.
 
 ## TODO: Make ORB-versus-VWAP comparisons rigorous
 
@@ -130,6 +137,7 @@ This repository is public, and a GitHub Pages site published from it is public t
 container-image/Dockerfile                     Python 3.12 runtime image definition
 container-image/requirements.txt               Container Python dependencies
 .github/workflows/cron-strategy-all.yml           Scheduled parallel ORB + VWAP workflow
+.github/workflows/end-of-day-flatten.yml          Scheduled strategy-scoped EOD flattening
 .github/workflows/manual-strategy.yml              Shared/manual single-strategy workflow
 .github/workflows/manual-sync-alpaca-to-supabase.yml  Shared/manual read-only Alpaca-to-Supabase sync
 .github/workflows/manual-update-pages-dashboard.yml  Shared GitHub Pages deployment
@@ -138,6 +146,8 @@ strategies/ORB/bot.py                        ORB paper-trading strategy
 strategies/VWAP/bot.py                       VWAP mean-reversion paper strategy
 shared/symbols.yml                            Shared symbols and risk configuration
 shared/alpaca_to_supabase.py                   Read-only broker fill/position reconciliation
+shared/flatten_positions.py                   Strategy-scoped EOD order cancellation and flattening
+shared/test_flatten_positions.py              EOD flatten exposure calculation tests
 shared/publish_account_snapshot.py           Read-only public account balance snapshot
 shared/test_alpaca_to_supabase.py              Reconciliation unit tests
 index.html                                   Dashboard

@@ -1,0 +1,64 @@
+name: end-of-day-flatten
+
+on:
+  schedule:
+    # Three flatten attempts 30, 20, and 10 minutes before each possible
+    # NYSE close: regular/early-close sessions in both EST and EDT.
+    - cron: '30 16 * * 1-5'
+    - cron: '40 16 * * 1-5'
+    - cron: '50 16 * * 1-5'
+    - cron: '30 17 * * 1-5'
+    - cron: '40 17 * * 1-5'
+    - cron: '50 17 * * 1-5'
+    - cron: '30 19 * * 1-5'
+    - cron: '40 19 * * 1-5'
+    - cron: '50 19 * * 1-5'
+    - cron: '30 20 * * 1-5'
+    - cron: '40 20 * * 1-5'
+    - cron: '50 20 * * 1-5'
+    # A single daily reconciliation after the latest possible NYSE close.
+    - cron: '10 21 * * 1-5'
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  flatten:
+    name: Flatten ${{ matrix.strategy }} paper positions
+    concurrency:
+      group: eod-flatten-${{ matrix.strategy }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        strategy: [ORB, VWAP]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cancel strategy orders and flatten tagged exposure
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            -e ALPACA_KEY -e ALPACA_SECRET -e SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY \
+            ghcr.io/barakbd/crondaytrader:latest \
+            python shared/flatten_positions.py --strategy "$STRATEGY"
+        env:
+          STRATEGY: ${{ matrix.strategy }}
+          ALPACA_KEY: ${{ secrets[format('ALPACA_KEY_{0}', matrix.strategy)] }}
+          ALPACA_SECRET: ${{ secrets[format('ALPACA_SECRET_{0}', matrix.strategy)] }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+  sync-alpaca-to-supabase:
+    if: >-
+      ${{ always() && !cancelled() &&
+        github.event.schedule == '10 21 * * 1-5' }}
+    needs: flatten
+    uses: ./.github/workflows/manual-sync-alpaca-to-supabase.yml
+    secrets: inherit
