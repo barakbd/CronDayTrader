@@ -74,7 +74,7 @@ def main():
         return
 
     orders = trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, after=session))
-    already = {o.symbol for o in orders if str(getattr(o, "client_order_id", "")).startswith("FCFVG-")}
+    already = {o.symbol for o in orders if str(getattr(o, "client_order_id", "")).startswith("FirstCandleFVG-")}
     for symbol in SYMBOLS:
         if symbol in already:
             log(symbol, "skipped", note="First Candle FVG order already exists today")
@@ -102,7 +102,7 @@ def main():
             symbol=symbol, qty=qty,
             side=OrderSide.BUY if side == "buy" else OrderSide.SELL,
             time_in_force=TimeInForce.DAY, limit_price=round(entry, 2),
-            client_order_id=f"FCFVG-{symbol}-{now.strftime('%Y%m%d-%H%M%S')}",
+            client_order_id=f"FirstCandleFVG-{symbol}-{now.strftime('%Y%m%d-%H%M%S')}",
             order_class="bracket",
             take_profit=TakeProfitRequest(limit_price=round(target, 2)),
             stop_loss=StopLossRequest(stop_price=round(stop, 2)),

@@ -23,7 +23,7 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            sh -c "cd strategies/FirstCandleFVG && python -m unittest -v; cd ../../shared && python -m unittest discover -p 'test_*.py' -v"
+            sh -euc "cd strategies/FirstCandleFVG && python -m unittest -v && cd ../../shared && python -m unittest discover -p 'test_*.py' -v"
       - name: Validate shared configuration
         run: |
           docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
