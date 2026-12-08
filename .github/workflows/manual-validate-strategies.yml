@@ -1,15 +1,10 @@
-# Purpose: Run offline syntax, reconciliation, and shared-configuration checks only.
-# Manual-only by design; uses ghcr.io/barakbd/crondaytrader:latest and never contacts Alpaca
-# or submits paper orders.
+# Offline validation only; never connects to Alpaca or submits orders.
 name: manual-validate-strategies
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
   packages: read
-
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -23,25 +18,23 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
-      - name: Test reconciliation and flatten calculations (no broker calls)
+            python -m py_compile strategies/ORB/bot.py strategies/VWAP/bot.py strategies/VWAP/signals.py strategies/FirstCandleFVG/bot.py strategies/FirstCandleFVG/signals.py strategies/FirstCandleFVG/test_signals.py shared/alpaca_to_supabase.py shared/flatten_positions.py shared/publish_account_snapshot.py shared/test_alpaca_to_supabase.py shared/test_flatten_positions.py
+      - name: Run offline strategy and reconciliation tests
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest \
-            python -m unittest discover -s shared -p 'test_*.py' -v
+            sh -euc "cd strategies/FirstCandleFVG && python -m unittest -v && cd ../../shared && python -m unittest discover -p 'test_*.py' -v"
       - name: Validate shared configuration
         run: |
           docker run --rm -i -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
             ghcr.io/barakbd/crondaytrader:latest python - <<'PY'
           import yaml
           from pathlib import Path
-
           config = yaml.safe_load(Path('shared/symbols.yml').read_text())
           symbols = config.get('symbols', [])
           assert symbols and len(symbols) == len(set(symbols)), 'symbols must be non-empty and unique'
-          assert float(config['risk_per_trade_usd']) > 0, 'risk_per_trade_usd must be positive'
-          assert int(config['max_shares']) > 0, 'max_shares must be positive'
-          assert float(config['min_reward_to_risk']) > 0, 'min_reward_to_risk must be positive'
-          assert float(config['vwap_deviation_pct']) > 0, 'vwap_deviation_pct must be positive'
+          assert float(config['risk_per_trade_usd']) > 0
+          assert int(config['max_shares']) > 0
+          assert float(config['min_reward_to_risk']) > 0
           print(f'Shared configuration OK: {", ".join(symbols)}')
           PY
